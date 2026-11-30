@@ -1,87 +1,298 @@
 # Budget Tracker — Dashboard Keuangan Pribadi
 
-Aplikasi **budget tracker** untuk mencatat pemasukan & pengeluaran, menganalisis arus uang dengan grafik, dan mengekspor laporan. Data utama disimpan di **LocalStorage** browser; tersedia **backup otomatis ke Google Drive** (opsional).
+Aplikasi web **budget tracker** untuk mencatat pemasukan dan pengeluaran, memantau anggaran per kategori, menganalisis arus kas melalui grafik, dan mengekspor laporan. Data utama disimpan sepenuhnya di **LocalStorage** browser; cadangan ke **Google Drive** bersifat opsional dan menggunakan folder tersembunyi `appDataFolder`.
 
-## Fitur
+> **Singkatnya:** tidak perlu backend, tidak wajib login, data tetap berada di perangkat Anda — dengan opsi backup otomatis ke akun Google pribadi.
 
-- Pencatatan **pemasukan & pengeluaran** (dengan kategori ikonik: Makanan, Transportasi, Tagihan, dll.)
-- **Filter** berdasarkan tipe, kategori, rentang tanggal (preset 7/30 hari, bulan ini), dan pencarian catatan/tag
-- Visualisasi **Chart.js**: doughnut (pengeluaran per kategori), bar distribusi, dan bar pemasukan vs pengeluaran per bulan
-- Sistem **tag** (input bebas + saran tag otomatis) untuk kategorisasi lintas-baris
-- **Export ke CSV** (Excel/Sheets friendly, UTF-8 BOM) dan **PDF** (laporan + ringkasan saldo)
-- **Google Drive (opsional)** — backup otomatis ke folder tersembunyi `appDataFolder`; tidak perlu memilih file atau membuat file manual
-- Edit & hapus transaksi, reset data
-- Responsif (mobile/desktop) dengan Tailwind CSS
+## Daftar isi
 
-## Stack
+- [Tangkapan layar](#tangkapan-layar)
+- [Fitur utama](#fitur-utama)
+- [Arsitektur & struktur project](#arsitektur--struktur-project)
+- [Alur data](#alur-data)
+- [Sistem desain](#sistem-desain)
+- [Menjalankan secara lokal](#menjalankan-secara-lokal)
+- [Konfigurasi environment](#konfigurasi-environment)
+- [Backup otomatis ke Google Drive](#backup-otomatis-ke-google-drive)
+- [Export data](#export-data)
+- [Deploy ke GitHub Pages](#deploy-ke-github-pages)
+- [Privasi & keamanan](#privasi--keamanan)
+- [Pemecahan masalah](#pemecahan-masalah)
 
-React 19 + Vite 8, Tailwind CSS 4, Chart.js + react-chartjs-2, jsPDF, gh-pages
+---
 
-## Palet Warna
+## Tangkapan layar
 
-Seluruh UI memakai palet ini (didefinisikan sebagai token di `src/index.css`):
+### Dashboard utama
+
+Ringkasan saldo, form transaksi, dan visualisasi pengeluaran dalam satu layar.
+
+![Dashboard utama Budget Tracker](docs/screenshots/dashboard-desktop.png)
+
+### Anggaran & riwayat transaksi
+
+Pantau pemakaian anggaran tiap kategori, lalu filter dan kelola riwayat transaksi.
+
+![Anggaran kategori dan riwayat transaksi](docs/screenshots/budget-and-transactions.png)
+
+### Kelola kategori
+
+Tambah kategori baru, pilih ikon & warna, dan atur anggaran bulanan per kategori.
+
+![Dialog kelola kategori](docs/screenshots/category-manager.png)
+
+### Tampilan mobile
+
+Tata letak responsif dengan kartu ringkasan dan grafik yang tetap terbaca di layar sempit.
+
+![Tampilan mobile Budget Tracker](docs/screenshots/dashboard-mobile.png)
+
+---
+
+## Fitur utama
+
+### Pencatatan transaksi
+
+- Toggle **Pemasukan / Pengeluaran** dengan kategori yang menyesuaikan tipe.
+- Input jumlah dengan pemformatan ribuan otomatis (`Rp 1.250.000`) dan **kalkulator bawaan** untuk menghitung nilainya langsung di form.
+- Pilihan kategori berbasis ikon & warna, tanggal, catatan bebas, serta sistem **tag** dengan saran otomatis dari transaksi sebelumnya.
+- Edit transaksi (form otomatis terisi dan halaman bergulir ke form) dan hapus dengan opsi **Urungkan** melalui toast notifikasi.
+- Data contoh (10 transaksi) diisi otomatis saat pertama kali dibuka agar grafik tidak kosong.
+
+### Analisis & visualisasi
+
+- Kartu ringkasan: **Total Pemasukan**, **Total Pengeluaran**, dan **Saldo Bersih** (surplus/defisit) dengan animasi *count-up*.
+- Grafik **Chart.js**:
+  - *Doughnut* — komposisi pengeluaran per kategori.
+  - *Bar* — distribusi pengeluaran per kategori.
+  - *Bar* — perbandingan pemasukan vs pengeluaran per bulan.
+- Semua ringkasan dan grafik mengikuti **filter aktif**, sehingga analisis bisa difokuskan pada rentang tertentu.
+
+### Anggaran kategori
+
+- Tetapkan **anggaran bulanan** per kategori pengeluaran melalui menu **Kategori**.
+- Panel anggaran menampilkan anggaran, terpakai, persentase pemakaian, serta status **Surplus / Minus** dengan indikator warna.
+- Total surplus/minus bulan berjalan ditampilkan di bagian atas panel.
+
+### Filter & pencarian
+
+- Preset rentang: **7 Hari**, **30 Hari**, **Bulan Ini**, dan **Semua**.
+- Filter berdasarkan **tipe**, **kategori**, serta rentang tanggal **Dari–Sampai** (custom).
+- Pencarian teks pada **catatan dan tag**, dengan tombol **Bersihkan filter**.
+- Riwayat diurutkan dari tanggal terbaru, dengan pagination **25 transaksi per halaman**.
+
+### Ekspor & backup
+
+- **CSV** siap dibuka di Excel/Google Sheets (UTF-8 BOM, tanda kutip escaped).
+- **PDF** berisi judul laporan, ringkasan pemasukan/pengeluaran/saldo, dan tabel transaksi dengan penomoran halaman otomatis.
+- Keduanya mengekspor **data yang sedang terfilter**, bukan seluruh data.
+- **Google Drive** opsional: satu file backup JSON di `appDataFolder`, dibuat otomatis dan ditimpa 4 detik setelah perubahan (debounce).
+
+### Pengalaman pengguna
+
+- Responsif penuh: tabel di desktop, kartu transaksi di mobile.
+- Animasi halus dengan **Motion**, termasuk *tilt card*, transisi panel, dan entri baris.
+- Mendukung `prefers-reduced-motion`, fokus keyboard yang terlihat, dialog dengan *focus trap*, dan `Esc` untuk menutup dialog.
+- Notifikasi toast untuk setiap aksi penting, termasuk undo penghapusan dan restore.
+
+---
+
+## Arsitektur & struktur project
+
+Aplikasi ini murni **client-side** (SPA). Tidak ada server atau database: semua state berasal dari LocalStorage dan dikirim ke komponen melalui `App.jsx`.
+
+```text
+.
+├── public/
+│   └── favicon.svg              # Ikon aplikasi (coin + aksen amber)
+├── docs/
+│   └── screenshots/             # Tangkapan layar untuk dokumentasi
+└── src/
+    ├── main.jsx                 # Entry point React
+    ├── App.jsx                  # State global, filter, aksi CRUD, komposisi UI
+    ├── index.css                # Token Tailwind + gaya dasar
+    ├── lib/
+    │   ├── constants.js         # Kategori bawaan, ikon SVG, warna, preset filter
+    │   ├── store.js             # CRUD LocalStorage + data contoh
+    │   ├── analytics.js         # Agregasi saldo, kategori, anggaran, per bulan
+    │   ├── format.js            # Format IDR, tanggal id-ID, slug, parser angka
+    │   ├── export.js            # Generator CSV & PDF (jsPDF)
+    │   ├── backup.js            # Build/parse/validasi payload backup
+    │   ├── drive.js             # Google Drive API (appDataFolder, OAuth token)
+    │   ├── useDriveBackup.js    # Hook: connect, auto-sync, restore, disconnect
+    │   ├── chartSetup.js        # Registrasi komponen Chart.js
+    │   ├── ui.js                # Kelas CSS bersama (kartu, input)
+    │   └── useMediaQuery.js     # Helper breakpoint
+    └── components/
+        ├── SummaryCards.jsx     # 3 KPI card dengan efek tilt & count-up
+        ├── TransactionForm.jsx  # Form tambah/edit transaksi + kalkulator
+        ├── Calculator.jsx       # Kalkulator kecil untuk input jumlah
+        ├── TagInput.jsx         # Input tag dengan saran
+        ├── FilterBar.jsx        # Preset, filter, dan pencarian
+        ├── TransactionList.jsx  # Tabel desktop / kartu mobile + pagination
+        ├── BudgetPanel.jsx      # Progres anggaran bulanan per kategori
+        ├── CategoryManager.jsx  # Dialog kelola kategori & anggaran
+        ├── Charts.jsx           # Doughnut & dua grafik bar
+        ├── ExportDropdown.jsx   # Menu CSV, PDF, dan status Google Drive
+        ├── ConfirmDialog.jsx    # Konfirmasi reset data
+        └── motion/TiltCard.jsx  # Kartu dengan efek 3D ringan
+```
+
+### Alur data
+
+```text
+LocalStorage ──▶ App.jsx (state) ──▶ filter ──▶ ringkasan + grafik ──▶ CSV / PDF
+                     │
+                     └──▶ backupData ──▶ useDriveBackup ──▶ appDataFolder (opsional)
+```
+
+**Kunci LocalStorage yang digunakan:**
+
+| Kunci | Isi |
+| --- | --- |
+| `budget-tracker.v1` | Array transaksi |
+| `budget-tracker.tags.v1` | Daftar tag yang pernah dipakai |
+| `budget-tracker.categories.v1` | Kategori pemasukan/pengeluaran + anggaran |
+| `budget-tracker.seeded.v1` | Penanda agar data contoh hanya dibuat sekali |
+| `budget-tracker.drive.v1` | Metadata koneksi & sinkronisasi Drive |
+
+Bentuk satu transaksi:
+
+```js
+{
+  id: 'uuid',
+  type: 'expense',          // atau 'income'
+  amount: 850000,           // angka, tanpa pemisah ribuan
+  category: 'makanan',
+  date: '2026-11-30',       // ISO YYYY-MM-DD
+  note: 'Belanja bulanan',
+  tags: ['kebutuhan'],
+  createdAt: 1730000000000, // timestamp, dipakai sebagai tie-breaker urutan
+}
+```
+
+> **Catatan:** tombol **Reset** menghapus transaksi dan tag dari browser, tetapi tidak mengembalikan data contoh. Jika Drive sedang terhubung, koneksinya diputuskan agar backup di Drive tidak ikut tertimpa data kosong.
+
+---
+
+## Sistem desain
+
+Seluruh UI memakai token yang didefinisikan di `src/index.css` sebagai tema Tailwind CSS 4.
 
 | Token | Hex | Penggunaan |
 | --- | --- | --- |
 | `cream` | `#FAF7F0` | Background halaman |
 | `surface` | `#FFFFFF` | Kartu, panel, menu, dialog |
-| `surface-2` | `#F4EFE5` | Input/track sekunder (turunan) |
+| `surface-2` | `#F4EFE5` | Input & track sekunder |
+| `line` | `#E6DDCD` | Border/garis pemisah |
 | `primary` | `#1F2937` | Aksi utama, teks kuat, fokus (Charcoal) |
-| `accent` | `#D97706` | Aksen dekoratif, highlight (Amber/Gold) |
-| `income` | `#059669` | Pemasukan/surplus (Green) |
-| `expense` | `#DC2626` | Pengeluaran/defisit/hapus (Red) |
+| `accent` | `#D97706` | Aksen dekoratif & highlight (Amber) |
+| `income` | `#059669` | Pemasukan/surplus (Hijau) |
+| `expense` | `#DC2626` | Pengeluaran/defisit/hapus (Merah) |
 | `ink` | `#111827` | Teks utama |
-| `muted` | `#78716C` | Teks sekunder, placeholder |
+| `muted` | `#78716C` | Teks sekunder & placeholder |
 
-Turunan lain: `line` (`#E6DDCD`) untuk border, `primary-strong` (`#111827`), `accent-strong` (`#B45309`),
-`income-strong` (`#047857`), dan `expense-strong` (`#B91C1C`) untuk gradient/hover.
+Turunan untuk gradient/hover: `primary-strong` (`#111827`), `accent-strong` (`#B45309`), `income-strong` (`#047857`), dan `expense-strong` (`#B91C1C`).
 
-## Menjalankan lokal
+Tipografi memakai **IBM Plex Sans** dengan fallback sistem. Kontras warna sengaja dibedakan untuk pemasukan (hijau) dan pengeluaran (merah) agar arus uang mudah dipindai.
+
+---
+
+## Menjalankan secara lokal
+
+### Prasyarat
+
+- **Node.js** `^20.19.0` atau `>=22.12.0` (sesuai requirement Vite 8)
+- **npm** (telah termasuk bersama Node.js)
+- Browser modern dengan dukungan LocalStorage & ES modules
+
+### Instalasi
 
 ```bash
 npm install
-npm run dev      # buka http://localhost:5173
+npm run dev      # http://localhost:5173
 ```
+
+### Script yang tersedia
+
+| Perintah | Fungsi |
+| --- | --- |
+| `npm run dev` | Menjalankan dev server Vite dengan HMR |
+| `npm run build` | Membuat build produksi ke folder `dist/` |
+| `npm run preview` | Melihat hasil build produksi secara lokal |
+| `npm run lint` | Menjalankan oxlint untuk pemeriksaan statis |
+| `npm run deploy` | Build lalu publish `dist/` ke branch `gh-pages` |
+
+---
+
+## Konfigurasi environment
+
+Salin `.env.example` menjadi `.env` dan isi Client ID Google jika ingin memakai fitur backup:
+
+```bash
+# .env — jangan di-commit (sudah masuk .gitignore)
+VITE_GOOGLE_CLIENT_ID=xxxxx.apps.googleusercontent.com
+```
+
+Tanpa variabel ini, aplikasi tetap sepenuhnya berfungsi; menu Google Drive hanya akan menampilkan status **belum disiapkan** dan panduan singkat.
+
+> Variabel `VITE_*` dibaca **saat build**. Jadi, setelah mengubah `.env`, jalankan ulang `npm run dev` atau build ulang sebelum deploy.
+
+---
 
 ## Backup otomatis ke Google Drive
 
-Menu **Export / Backup** di header punya dua bagian: export terfilter (CSV/PDF) dan Google Drive.
+Menu **Export / Backup** di header terdiri dari dua bagian: ekspor data terfilter (CSV/PDF) dan Google Drive.
 
-Backup otomatis memakai scope `drive.appdata` dan menyimpan **satu file** di folder tersembunyi `appDataFolder`:
+Backup memakai scope **`drive.appdata`** dan menyimpan **satu file** bernama `budget-tracker-backup.json` di folder tersembunyi `appDataFolder`.
 
-- Scope `drive.appdata` hanya memberi akses ke folder data aplikasi ini — aplikasi tidak bisa membaca file lain di Drive pengguna.
+- Scope `drive.appdata` hanya memberi akses ke folder data aplikasi ini — aplikasi tidak dapat membaca file lain di Drive Anda.
 - File tidak muncul di tampilan Drive biasa dan tidak mengotori folder pengguna.
-- User tidak perlu memilih file atau membuat file baru: aplikasi membuatnya sekali, lalu menimpanya setiap ada perubahan (debounce ±4 detik).
+- Pengguna tidak perlu memilih atau membuat file: aplikasi membuatnya sekali, lalu menimpanya otomatis 4 detik setelah data berubah.
 
-### Setup
+### Setup Google Cloud Console
 
-1. Buka [Google Cloud Console](https://console.cloud.google.com/) → buat project baru.
+1. Buka [Google Cloud Console](https://console.cloud.google.com/) dan buat project baru.
 2. **APIs & Services → Library** → aktifkan **Google Drive API**.
 3. **OAuth consent screen** → pilih **External** → isi nama aplikasi & email.
-   - Saat masih **Testing**, tambahkan setiap email yang akan memakai aplikasi sebagai **Test user** (maksimal 100).
-   - Aplikasi hanya memakai access token jangka pendek (±1 jam), jadi mode Testing sudah cukup untuk pemakaian pribadi.
-4. **Credentials → Create credentials → OAuth client ID** → tipe **Web application**.
-   - **Authorized JavaScript origins**:
-     - `http://localhost:5173`
-     - `https://mikhaells.github.io`
-5. Salin **Client ID** ke `.env`:
+   - Saat masih berstatus **Testing**, tambahkan setiap email yang akan memakai aplikasi sebagai **Test user** (maksimal 100).
+   - Mode Testing sudah cukup untuk pemakaian pribadi karena aplikasi hanya memakai access token jangka pendek (±1 jam).
+4. **Credentials → Create credentials → OAuth client ID** → pilih tipe **Web application**.
+5. Tambahkan origin berikut pada **Authorized JavaScript origins**:
+   - `http://localhost:5173`
+   - `https://mikhaells.github.io`
+6. Salin **Client ID** ke `.env` seperti di atas.
+7. Jalankan ulang `npm run dev`, atau `npm run build` + `npm run deploy` untuk produksi.
 
-   ```bash
-   # .env (jangan di-commit)
-   VITE_GOOGLE_CLIENT_ID=xxxxx.apps.googleusercontent.com
-   ```
+### Cara kerja
 
-   Contoh tersedia di `.env.example`.
-6. Jalankan ulang `npm run dev`, atau `npm run build` + `npm run deploy` untuk produksi.
+- Klik **Hubungkan Google Drive** → pilih akun → berikan izin. Aplikasi mencari file backup; jika belum ada, file dibuat otomatis.
+- Jika Drive sudah memiliki backup, aplikasi menawarkan dua pilihan:
+  - **Pulihkan dari Drive** — mengganti data lokal dengan data dari Drive (dapat diurungkan).
+  - **Simpan versi ini** — menimpa backup Drive dengan data lokal.
+  
+  Ini mencegah data lokal menimpa backup secara tidak sengaja.
+- Saat halaman dibuka, aplikasi mencoba menyambung ulang secara senyap bila sesi Google masih aktif. Jika gagal, klik **Hubungkan** lagi.
+- Tombol **Sinkronkan sekarang** tersedia saat status **Terhubung**; koneksi dapat diputuskan kapan saja dari menu yang sama.
 
-### Cara kerja & batasan
+### Batasan
 
-- Klik **Hubungkan Google Drive** → pilih akun → izinkan. Aplikasi mencari file backup; jika belum ada, file dibuat otomatis.
-- Jika Drive sudah punya backup, aplikasi menawarkan **Pulihkan dari Drive** atau **Simpan versi ini** (timpa Drive dengan data lokal). Ini mencegah data lokal menimpa backup secara tidak sengaja.
-- **Reset** hanya menghapus data di browser. Jika Google Drive sedang terhubung, koneksi diputuskan dan file backup di Drive **tetap utuh**.
-- Access token Google berlaku ±1 jam dan hanya disimpan di memori (tidak di LocalStorage). Saat halaman dibuka, aplikasi mencoba menyambung ulang secara senyap; jika gagal, user perlu klik **Hubungkan** lagi.
-- Karena aplikasi ini murni frontend (tanpa server), tidak ada refresh token permanen. Untuk sync yang benar-benar "connect sekali selamanya", diperlukan backend (mis. Supabase).
-- File backup di Drive berisi data keuangan **plaintext** dan hanya bisa diakses oleh aplikasi ini melalui akun Google masing-masing.
+- Access token berlaku ±1 jam dan hanya disimpan di **memori**, bukan LocalStorage.
+- Karena aplikasi murni frontend, tidak ada refresh token permanen. Sync "connect sekali selamanya" memerlukan backend (mis. Supabase).
+- File backup berisi data keuangan dalam bentuk **plaintext** dan hanya dapat diakses oleh aplikasi ini melalui akun Google masing-masing.
+
+---
+
+## Export data
+
+| Format | Isi | Catatan |
+| --- | --- | --- |
+| **CSV** | Kolom `Tanggal, Tipe, Kategori, Catatan, Tag, Jumlah` | UTF-8 BOM agar karakter Indonesia terbaca di Excel; nama file `transaksi-YYYY-MM-DD.csv` |
+| **PDF** | Judul laporan, tanggal pembuatan, jumlah transaksi, kartu ringkasan pemasukan/pengeluaran/saldo, serta tabel transaksi | Header tabel diulang di setiap halaman; nama file `laporan-keuangan-YYYY-MM-DD.pdf` |
+
+Keduanya memakai hasil filter terakhir. Jadi, untuk laporan bulanan, terapkan preset **Bulan Ini** terlebih dahulu sebelum mengekspor. Tombol ekspor otomatis dinonaktifkan bila tidak ada transaksi yang cocok dengan filter.
+
+---
 
 ## Deploy ke GitHub Pages
 
@@ -91,28 +302,39 @@ npm run deploy
 ```
 
 Langkah:
-1. Push repo ke GitHub.
-2. `npm run deploy` — build lalu publish folder `dist` ke branch `gh-pages` (butuh akses push).
-3. Di repo Settings → Pages, pilih source **Deploy from a branch** → branch `gh-pages` → `/ (root)`.
 
-Config `base: './'` di `vite.config.js` memastikan path relatif sehingga aplikasi jalan di `https://<user>.github.io/<repo>/`.
+1. Push repository ke GitHub.
+2. `npm run deploy` akan menjalankan build lalu publish folder `dist/` ke branch `gh-pages` (memerlukan hak push).
+3. Di repository → **Settings → Pages**, pilih source **Deploy from a branch** → branch `gh-pages` → **/ (root)**.
 
-> Variabel `VITE_GOOGLE_CLIENT_ID` dibaca saat build. Set di `.env` **sebelum** `npm run build`/`npm run deploy`, dan pastikan origin GitHub Pages sudah terdaftar di Google Cloud Console.
+Konfigurasi `base: './'` di `vite.config.js` membuat path aset relatif, sehingga aplikasi berjalan baik di `https://<user>.github.io/<repo>/`.
 
-## Struktur
+> Pastikan `VITE_GOOGLE_CLIENT_ID` sudah diisi di `.env` **sebelum** `npm run build`/`npm run deploy`, dan origin GitHub Pages sudah terdaftar di Google Cloud Console.
 
-```
-src/
-├── lib/
-│   ├── constants.js     # kategori, warna, ikon, preset
-│   ├── store.js         # LocalStorage CRUD + seed data
-│   ├── backup.js        # format, validasi & penerapan payload backup Drive
-│   ├── drive.js         # Google Drive API (appDataFolder, drive.appdata)
-│   ├── useDriveBackup.js# hook: connect, auto-sync, restore
-│   ├── format.js        # format mata uang/tanggal (id-ID, IDR)
-│   ├── analytics.js     # agregasi untuk grafik
-│   ├── chartSetup.js    # registrasi Chart.js
-│   └── export.js        # export CSV & PDF (jsPDF)
-├── components/          # UI: form, filter, tabel, grafik, tag, export
-└── App.jsx
-```
+---
+
+## Privasi & keamanan
+
+- **Data lokal:** seluruh transaksi, kategori, dan tag hanya tersimpan di browser perangkat Anda. Tidak ada telemetri atau server pihak ketiga.
+- **Scope OAuth minimal:** Google Drive hanya diminta untuk scope `drive.appdata`; aplikasi tidak dapat melihat file lain di Drive.
+- **Token:** access token disimpan di memori dan hilang saat halaman ditutup; state koneksi yang disimpan hanya metadata (file ID, waktu sinkron).
+- **Cadangan:** file backup berupa JSON plaintext. Hindari membagikan akun Google yang dipakai untuk backup jika data keuangan bersifat sensitif.
+- **Environment:** `.env` dan `.env.*` sudah dikecualikan oleh `.gitignore`, dengan pengecualian `.env.example`.
+
+---
+
+## Pemecahan masalah
+
+| Gejala | Penyebab umum | Solusi |
+| --- | --- | --- |
+| Menu Google Drive bertuliskan "belum disiapkan" | `VITE_GOOGLE_CLIENT_ID` belum ada saat build | Isi `.env`, lalu restart dev server atau build ulang |
+| Muncul `403: origin not allowed` | Origin belum terdaftar di OAuth Client ID | Tambahkan `http://localhost:5173` dan hostname GitHub Pages ke **Authorized JavaScript origins** |
+| Tidak bisa menyambung ulang otomatis | Sesi Google berakhir (±1 jam) | Klik **Hubungkan Google Drive** lagi |
+| Tombol CSV/PDF abu-abu | Filter tidak menghasilkan transaksi | Longgarkan filter atau tambahkan transaksi baru |
+| Grafik kosong | Tidak ada data pengeluaran pada filter aktif | Pilih preset **Semua** atau ubah rentang tanggal |
+| Riwayat terasa kosong setelah Reset | Reset sengaja tidak mengembalikan data contoh | Tambah transaksi baru atau pulihkan dari backup Drive |
+| Tanggal tampak mundur satu hari | Format tanggal mengikuti timezone lokal | Periksa pengaturan zona waktu perangkat |
+
+---
+
+Dibangun dengan **React 19**, **Vite 8**, **Tailwind CSS 4**, **Chart.js**, **Motion**, dan **jsPDF**.
