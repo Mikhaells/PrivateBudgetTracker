@@ -8,14 +8,17 @@ Aplikasi web **budget tracker** untuk mencatat pemasukan dan pengeluaran, memant
 
 - [Tangkapan layar](#tangkapan-layar)
 - [Fitur utama](#fitur-utama)
+- [Tech stack](#tech-stack)
 - [Arsitektur & struktur project](#arsitektur--struktur-project)
 - [Alur data](#alur-data)
+- [Detail teknis & implementasi](#detail-teknis--implementasi)
 - [Sistem desain](#sistem-desain)
 - [Menjalankan secara lokal](#menjalankan-secara-lokal)
 - [Konfigurasi environment](#konfigurasi-environment)
 - [Backup otomatis ke Google Drive](#backup-otomatis-ke-google-drive)
 - [Export data](#export-data)
 - [Deploy ke GitHub Pages](#deploy-ke-github-pages)
+- [Batasan yang diketahui](#batasan-yang-diketahui)
 - [Privasi & keamanan](#privasi--keamanan)
 - [Pemecahan masalah](#pemecahan-masalah)
 
@@ -97,6 +100,59 @@ Tata letak responsif dengan kartu ringkasan dan grafik yang tetap terbaca di lay
 
 ---
 
+## Tech stack
+
+Aplikasi ini adalah **SPA murni client-side**: tidak ada backend, database, atau framework UI pihak ketiga. Versi di bawah adalah versi yang terpasang pada lockfile (`npm ls --depth=0`); `package.json` menggunakan rentang caret (`^`), sehingga `npm install` dapat mengambil patch terbaru.
+
+### Core & rendering
+
+| Teknologi | Versi | Peran |
+| --- | --- | --- |
+| React | 19.2.8 | Library UI; komponen fungsional dan hooks (`useMemo`, `useEffect`, `useRef`) |
+| React DOM | 19.2.8 | Mount aplikasi dengan `createRoot` dan `StrictMode` |
+| Vite | 8.2.0 | Dev server dengan HMR serta bundler produksi |
+| @vitejs/plugin-react | 6.0.5 | Transform JSX dan Fast Refresh |
+
+### Styling & tipografi
+
+| Teknologi | Versi | Peran |
+| --- | --- | --- |
+| Tailwind CSS | 4.3.3 | Utility-first CSS; token warna didefinisikan di blok `@theme` |
+| @tailwindcss/vite | 4.3.3 | Integrasi Tailwind langsung ke pipeline Vite (tanpa konfigurasi PostCSS terpisah) |
+| IBM Plex Sans | via Google Fonts | Font utama (bobot 400/500/600/700) dengan fallback font sistem |
+
+### Visualisasi & animasi
+
+| Teknologi | Versi | Peran |
+| --- | --- | --- |
+| Chart.js | 4.5.1 | Mesin grafik doughnut dan bar; modul diregistrasi manual di `chartSetup.js` |
+| react-chartjs-2 | 5.3.1 | Wrapper React untuk komponen `Bar` dan `Doughnut` |
+| Motion | 13.1.1 | Animasi entri kartu/baris, transisi dialog & toast, serta efek `TiltCard` (`motion/react`) |
+
+### Utilitas, tooling & deploy
+
+| Teknologi | Versi | Peran |
+| --- | --- | --- |
+| jsPDF | 4.2.1 | Pembuatan laporan PDF; diimpor dinamis agar tidak masuk bundle awal |
+| gh-pages | 6.3.0 | Publikasi folder `dist/` ke branch `gh-pages` |
+| oxlint | 1.77.0 | Linter statis cepat untuk JS/JSX (konfigurasi `.oxlintrc.json`) |
+| @types/react, @types/react-dom | 19.2.18, 19.2.4 | Definisi tipe untuk bantuan editor; proyek tetap ditulis dalam JSX, bukan TypeScript |
+
+### Browser API & layanan eksternal
+
+| Teknologi / API | Peran |
+| --- | --- |
+| Web Storage API | LocalStorage untuk transaksi, kategori, tag, dan metadata koneksi Drive |
+| Web Crypto API | `crypto.randomUUID()` sebagai ID transaksi (dengan fallback angka acak) |
+| Intl API | Format mata uang IDR, tanggal, dan label bulan `id-ID` tanpa library i18n tambahan |
+| Google Identity Services | OAuth token client dimuat on-demand dari `accounts.google.com/gsi/client` |
+| Google Drive REST API v3 | Cari, unduh, dan unggah `budget-tracker-backup.json` di `appDataFolder` (scope `drive.appdata`) |
+| Fetch API | Request ke Drive dengan retry sekali saat token kedaluwarsa (HTTP 401) |
+
+> Catatan: seluruh komponen antarmuka (form, tabel, dialog, grafik, kalkulator) dibangun sendiri memakai Tailwind CSS — tidak ada library komponen seperti MUI, shadcn, atau Bootstrap.
+
+---
+
 ## Arsitektur & struktur project
 
 Aplikasi ini murni **client-side** (SPA). Tidak ada server atau database: semua state berasal dari LocalStorage dan dikirim ke komponen melalui `App.jsx`.
@@ -175,6 +231,19 @@ Bentuk satu transaksi:
 
 ---
 
+## Detail teknis & implementasi
+
+- **State & turunan:** `App.jsx` memegang state tunggal untuk transaksi, kategori, tag, filter, dan UI. Ringkasan, data grafik, serta daftar kategori untuk filter dihitung dengan `useMemo` agar tidak dihitung ulang pada setiap render.
+- **Penyeragaman data lama:** kategori dari LocalStorage dinormalisasi agar selalu memiliki field `type`; transaksi dengan kategori yang sudah dihapus tetap ditampilkan memakai `id`-nya sebagai label.
+- **Lokalisasi:** seluruh angka dan tanggal memakai `Intl.NumberFormat`/`Intl.DateTimeFormat` dengan locale `id-ID`. Nilai input disimpan sebagai angka mentah, sementara tampilan ribuan diformat terpisah dengan posisi kursor yang tetap stabil saat mengetik.
+- **Grafik:** hanya modul Chart.js yang dipakai yang diregistrasi (`ArcElement`, `BarElement`, `CategoryScale`, `LinearScale`, `Legend`, `Tooltip`), dengan font dan warna default yang mengikuti token UI.
+- **Performa:** `jsPDF` diimpor secara dinamis ketika tombol PDF ditekan, riwayat dibatasi 25 baris per halaman, dan backup Drive di-debounce 4 detik dengan perbandingan *fingerprint* data agar tidak mengunggah tanpa perubahan.
+- **Ketahanan error:** parser LocalStorage punya fallback bila JSON rusak; state Drive ditulis dengan `try/catch`; request Drive mencoba ulang sekali bila token kedaluwarsa; file backup dibuat ulang bila dihapus dalam Drive (HTTP 404).
+- **Aksesibilitas:** label dan atribut `aria-*` pada kontrol, `role="radiogroup"` untuk pilihan kategori, `aria-pressed` pada preset filter, *focus trap* dan tombol `Esc` pada dialog, `aria-live` untuk toast, serta dukungan `prefers-reduced-motion`.
+- **Keamanan token:** `drive.js` menyimpan access token di variabel memori (bukan LocalStorage), memberi batas waktu koneksi 2 menit, dan menerjemahkan error OAuth menjadi pesan yang mudah dipahami.
+
+---
+
 ## Sistem desain
 
 Seluruh UI memakai token yang didefinisikan di `src/index.css` sebagai tema Tailwind CSS 4.
@@ -222,6 +291,16 @@ npm run dev      # http://localhost:5173
 | `npm run preview` | Melihat hasil build produksi secara lokal |
 | `npm run lint` | Menjalankan oxlint untuk pemeriksaan statis |
 | `npm run deploy` | Build lalu publish `dist/` ke branch `gh-pages` |
+
+### Alur kerja pengembangan
+
+```bash
+npm run lint     # oxlint — jalankan sebelum commit
+npm run build    # pastikan build produksi berhasil
+npm run preview  # uji hasil build secara lokal
+```
+
+Belum ada framework pengujian otomatis di repository ini; verifikasi saat ini mengandalkan lint, build, dan uji manual di browser (desktop + mobile). Aplikasi ditulis dalam JavaScript/JSX; paket `@types/react` hanya dipakai sebagai bantuan intelisense editor.
 
 ---
 
@@ -313,6 +392,18 @@ Konfigurasi `base: './'` di `vite.config.js` membuat path aset relatif, sehingga
 
 ---
 
+## Batasan yang diketahui
+
+- Penyimpanan bergantung pada LocalStorage per browser/profil (umumnya ±5 MB per origin). Menghapus data situs atau pindah perangkat membuat data lokal hilang kecuali ada backup Drive atau ekspor manual.
+- Tidak ada autentikasi aplikasi, multi-user, atau sinkronisasi real-time antarperangkat. Konflik versi lokal versus Drive hanya diselesaikan melalui pilihan **Simpan versi ini** atau **Pulihkan dari Drive**.
+- Backup Drive berupa JSON plaintext dan access token OAuth hanya berlaku ±1 jam, sehingga perlu koneksi ulang setelah sesi Google berakhir.
+- PDF memakai font bawaan Helvetica dari jsPDF (bukan IBM Plex Sans) agar tetap portabel; kolom `Jumlah` pada CSV ditulis sebagai angka mentah tanpa simbol `Rp`.
+- Filter tanggal bersifat inklusif di kedua ujung rentang (`from` ≤ tanggal ≤ `to`) dan membandingkan string ISO `YYYY-MM-DD`.
+- Saat ini tombol **Reset** hanya menghapus transaksi dan tag. Kategori serta anggaran buatan tetap tersimpan, meski teks dialog konfirmasi menyebut kategori ikut terhapus.
+- Data contoh hanya dibuat sekali (ditandai `budget-tracker.seeded.v1`), sehingga setelah Reset daftar akan tetap kosong sampai transaksi baru ditambahkan atau data dipulihkan.
+
+---
+
 ## Privasi & keamanan
 
 - **Data lokal:** seluruh transaksi, kategori, dan tag hanya tersimpan di browser perangkat Anda. Tidak ada telemetri atau server pihak ketiga.
@@ -337,4 +428,4 @@ Konfigurasi `base: './'` di `vite.config.js` membuat path aset relatif, sehingga
 
 ---
 
-Dibangun dengan **React 19**, **Vite 8**, **Tailwind CSS 4**, **Chart.js**, **Motion**, dan **jsPDF**.
+Dibangun dengan React, Vite, Tailwind CSS, Chart.js, Motion, dan jsPDF — lihat [Tech stack](#tech-stack) untuk daftar versi lengkap.
