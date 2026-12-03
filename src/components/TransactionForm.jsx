@@ -1,30 +1,21 @@
-import { useEffect, useState } from 'react'
-import { CATEGORY_ICONS, DEFAULT_CATEGORIES, LIMITS, TYPES, TYPE_LABELS } from '../lib/constants'
-import { formatAmountInput, onlyDigits, todayISO } from '../lib/format'
+import { useEffect, useRef, useState } from 'react'
+import { CATEGORY_ICONS, LIMITS, TYPES, TYPE_LABELS } from '../lib/constants'
+import { formatAmountInput, onlyDigits } from '../lib/format'
+import { categoryList, pickCategory, toForm } from '../lib/transactionForm'
 import { CARD_CLS, INPUT_CLS } from '../lib/ui'
 import TagInput from './TagInput'
 import Calculator from './Calculator'
 
-const toForm = (initial, categories) => {
-  const catDefs = categories[initial?.type || TYPES.EXPENSE] || DEFAULT_CATEGORIES[initial?.type] || []
-  const base = {
-    type: TYPES.EXPENSE,
-    amount: '',
-    category: catDefs[0]?.id || DEFAULT_CATEGORIES.expense[0].id,
-    date: todayISO(),
-    note: '',
-    tags: [],
-  }
-  return initial
-    ? { ...base, ...initial, amount: formatAmountInput(String(initial.amount ?? '')) }
-    : base
-}
-
 export default function TransactionForm({ initial, onSubmit, onCancel, suggestedTags, categories }) {
   const [form, setForm] = useState(() => toForm(initial, categories))
   const [calcOpen, setCalcOpen] = useState(false)
+  const initialRef = useRef(initial)
 
+  // Reset hanya saat target edit berubah. Perubahan kategori tidak boleh
+  // menghapus jumlah/catatan yang sedang diketik.
   useEffect(() => {
+    if (initialRef.current === initial) return
+    initialRef.current = initial
     setForm(toForm(initial, categories))
   }, [initial, categories])
 
@@ -57,34 +48,36 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
   useEffect(() => {
     if (initial) return
     setForm((f) => {
-      const list = categories[f.type] || DEFAULT_CATEGORIES[f.type] || []
-      if (list.some((c) => c.id === f.category)) return f
-      return { ...f, category: list[0]?.id || DEFAULT_CATEGORIES.expense[0].id }
+      const list = categoryList(categories, f.type)
+      return { ...f, category: pickCategory(list, f.category) }
     })
   }, [categories, initial])
 
   const switchType = (type) => {
-    const list = categories[type] || DEFAULT_CATEGORIES[type] || []
-    const fallback = list[0]?.id || DEFAULT_CATEGORIES.expense[0].id
+    const list = categoryList(categories, type)
     setForm((f) => ({
       ...f,
       type,
-      category: list.some((c) => c.id === f.category) ? f.category : fallback,
+      category: pickCategory(list, f.category),
     }))
   }
 
   const handleSubmit = (e) => {
     e.preventDefault()
     const amount = Number(onlyDigits(form.amount))
-    if (!form.date || !amount || amount <= 0) return
+    const list = categoryList(categories, form.type)
+    const categoryValid = initial
+      ? Boolean(form.category)
+      : list.some((category) => category.id === form.category)
+    if (!form.date || !amount || amount <= 0 || !categoryValid) return
     onSubmit({ ...form, amount, tags: form.tags })
-    if (!isEdit) {
+    if (!initial) {
       setForm((f) => {
-        const list = categories[f.type] || DEFAULT_CATEGORIES[f.type] || []
+        const nextList = categoryList(categories, f.type)
         return {
           type: f.type,
           amount: '',
-          category: list[0]?.id || DEFAULT_CATEGORIES.expense[0].id,
+          category: nextList[0]?.id || '',
           date: f.date,
           note: '',
           tags: [],
@@ -95,6 +88,7 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
 
   const isEdit = Boolean(initial)
   const isExpense = form.type === TYPES.EXPENSE
+  const categoryOptions = categoryList(categories, form.type)
 
   return (
     <form
@@ -226,31 +220,38 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
       {/* Kategori */}
       <div className="mt-5">
         <p id="form-category-label" className="mb-2 text-sm font-medium text-ink/70">Kategori</p>
-        <div role="radiogroup" aria-labelledby="form-category-label" className="grid grid-cols-2 gap-2">
-          {(categories[form.type] || DEFAULT_CATEGORIES[form.type] || []).map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              role="radio"
-              aria-checked={form.category === c.id}
-              onClick={() => set('category', c.id)}
-              className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
-                form.category === c.id
-                  ? 'border-primary bg-primary/10 text-primary-soft ring-1 ring-primary/30'
-                  : 'border-line text-ink/70 hover:border-primary/30 hover:bg-cream/60'
-              }`}
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke={c.color} strokeWidth="2" className="h-5 w-5 shrink-0">
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d={CATEGORY_ICONS[c.icon] || CATEGORY_ICONS[c.id] || CATEGORY_ICONS.lainnya}
-                />
-              </svg>
-              <span className="min-w-0 flex-1 truncate leading-snug">{c.label}</span>
-            </button>
-          ))}
-        </div>
+        {categoryOptions.length ? (
+          <div role="radiogroup" aria-labelledby="form-category-label" className="grid grid-cols-2 gap-2">
+            {categoryOptions.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={form.category === c.id}
+                onClick={() => set('category', c.id)}
+                className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
+                  form.category === c.id
+                    ? 'border-primary bg-primary/10 text-primary-soft ring-1 ring-primary/30'
+                    : 'border-line text-ink/70 hover:border-primary/30 hover:bg-cream/60'
+                }`}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke={c.color} strokeWidth="2" className="h-5 w-5 shrink-0">
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d={CATEGORY_ICONS[c.icon] || CATEGORY_ICONS[c.id] || CATEGORY_ICONS.lainnya}
+                  />
+                </svg>
+                <span className="min-w-0 flex-1 truncate leading-snug">{c.label}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="rounded-xl border border-dashed border-line bg-cream/50 px-3 py-3 text-sm leading-relaxed text-muted">
+            Belum ada kategori {TYPE_LABELS[form.type]?.toLowerCase()}. Tambahkan lewat menu{' '}
+            <strong className="text-ink">Kategori</strong> di atas sebelum menyimpan transaksi.
+          </p>
+        )}
       </div>
 
       {/* Catatan */}
@@ -275,7 +276,8 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
 
       <button
         type="submit"
-        className={`mt-6 w-full cursor-pointer rounded-xl py-3 text-sm font-bold shadow-lg transition hover:brightness-110 ${
+        disabled={!isEdit && !categoryOptions.length}
+        className={`mt-6 w-full cursor-pointer rounded-xl py-3 text-sm font-bold shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100 ${
           isExpense
             ? 'bg-gradient-to-r from-expense to-expense-strong text-white shadow-expense/20'
             : 'bg-gradient-to-r from-income to-income-strong text-white shadow-income/20'

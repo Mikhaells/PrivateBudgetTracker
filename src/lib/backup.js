@@ -240,6 +240,32 @@ export function backupCounts(data) {
   }
 }
 
+// JSON kanonik: urutan kunci objek tidak memengaruhi hash. Urutan array tetap
+// dipertahankan karena urutan transaksi memang bagian dari data.
+function stableStringify(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
+  if (Array.isArray(value)) return `[${value.map((item) => stableStringify(item)).join(',')}]`
+  const parts = []
+  for (const key of Object.keys(value).sort()) {
+    if (value[key] === undefined) continue
+    parts.push(`${JSON.stringify(key)}:${stableStringify(value[key])}`)
+  }
+  return `{${parts.join(',')}}`
+}
+
+// Hash kecil untuk mendeteksi perubahan data tanpa menyimpan JSON penuh.
+export function dataHash(data) {
+  const text = stableStringify(data)
+  let a = 0x811c9dc5
+  let b = 0x9e3779b9
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i)
+    a = Math.imul(a ^ code, 0x01000193)
+    b = Math.imul(b ^ code, 0x85ebca6b)
+  }
+  return `${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`
+}
+
 export function buildBackup({ transactions, categories, tags }) {
   const data = { transactions, categories, tags }
   return {

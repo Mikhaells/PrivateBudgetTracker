@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { buildBackup, parseBackupText } from './backup'
+import { buildBackup, dataHash, parseBackupText } from './backup'
+import { createUploadQueue } from './uploadQueue'
 import {
   clearDriveState,
   downloadBackupFile,
@@ -13,10 +14,6 @@ import {
 } from './drive'
 
 const AUTO_SYNC_DELAY = 4000
-
-function fingerprint(data) {
-  return JSON.stringify(data)
-}
 
 export function useDriveBackup({ data, onRestore, notify }) {
   const configured = isDriveConfigured()
@@ -37,9 +34,11 @@ export function useDriveBackup({ data, onRestore, notify }) {
   const dataRef = useRef(data)
   const onRestoreRef = useRef(onRestore)
   const notifyRef = useRef(notify)
-  const lastUploadedRef = useRef(null)
+  const lastUploadedRef = useRef(saved?.dataHash || null)
   const remoteRef = useRef(remote)
   const initializedRef = useRef(false)
+  const enqueueUploadRef = useRef(createUploadQueue())
+  const connectionRef = useRef(0)
 
   useEffect(() => {
     dataRef.current = data
@@ -54,46 +53,61 @@ export function useDriveBackup({ data, onRestore, notify }) {
     remoteRef.current = remote
   }, [remote])
 
-  const uploadNow = useCallback(async ({ silent = false } = {}) => {
-    const state = loadDriveState() || {}
-    const payload = buildBackup(dataRef.current)
-    // Catat sidik payload yang benar-benar diunggah, bukan data saat ini:
-    // data bisa berubah selama request berjalan.
-    const uploadedFingerprint = fingerprint(payload.data)
+  const uploadNow = useCallback(({ silent = false } = {}) => {
+    const generation = connectionRef.current
+    return enqueueUploadRef.current(async () => {
+      if (generation !== connectionRef.current) return null
 
-    let meta
-    try {
-      meta = await uploadBackupFile(payload, state.fileId)
-    } catch (uploadError) {
-      // File bisa saja dihapus dari Drive. Cari ulang, lalu buat baru bila perlu.
-      if (uploadError.status === 404) {
-        const existing = await findBackupFile()
-        meta = await uploadBackupFile(payload, existing?.id)
-      } else {
+      try {
+        const state = loadDriveState() || {}
+        const payload = buildBackup(dataRef.current)
+        // Catat hash payload yang benar-benar diunggah, bukan data saat ini:
+        // data bisa berubah selama request berjalan.
+        const uploadedHash = dataHash(payload.data)
+
+        let meta
+        try {
+          meta = await uploadBackupFile(payload, state.fileId)
+        } catch (uploadError) {
+          // File bisa saja dihapus dari Drive. Cari ulang, lalu buat baru bila perlu.
+          if (uploadError.status === 404) {
+            const existing = await findBackupFile()
+            meta = await uploadBackupFile(payload, existing?.id)
+          } else {
+            throw uploadError
+          }
+        }
+
+        // Jangan hidupkan kembali koneksi yang sudah diputus saat upload berjalan.
+        if (generation !== connectionRef.current) return null
+
+        const syncedAt = meta.modifiedTime || new Date().toISOString()
+        saveDriveState({
+          fileId: meta.id,
+          remoteModifiedTime: meta.modifiedTime || syncedAt,
+          lastSync: syncedAt,
+          autoSync: true,
+          dataHash: uploadedHash,
+        })
+        lastUploadedRef.current = uploadedHash
+        setRemote({ id: meta.id, name: meta.name, modifiedTime: meta.modifiedTime || syncedAt })
+        setLastSync(syncedAt)
+        setAutoSync(true)
+        setStatus('connected')
+        setError(null)
+
+        if (!silent) {
+          notifyRef.current?.(
+            `Backup ke Google Drive selesai (${payload.counts.transactions} transaksi).`
+          )
+        }
+        return meta
+      } catch (uploadError) {
+        // Kegagalan dari sesi yang sudah diputus tidak boleh mengubah status baru.
+        if (generation !== connectionRef.current) return null
         throw uploadError
       }
-    }
-
-    const syncedAt = meta.modifiedTime || new Date().toISOString()
-    saveDriveState({
-      fileId: meta.id,
-      remoteModifiedTime: meta.modifiedTime || syncedAt,
-      lastSync: syncedAt,
-      autoSync: true,
     })
-    lastUploadedRef.current = uploadedFingerprint
-    setRemote({ id: meta.id, name: meta.name, modifiedTime: meta.modifiedTime || syncedAt })
-    setLastSync(syncedAt)
-    setAutoSync(true)
-    setStatus('connected')
-    setError(null)
-
-    if (!silent) {
-      notifyRef.current?.(
-        `Backup ke Google Drive selesai (${payload.counts.transactions} transaksi).`
-      )
-    }
-    return meta
   }, [])
 
   const connect = useCallback(
@@ -103,6 +117,7 @@ export function useDriveBackup({ data, onRestore, notify }) {
         return false
       }
 
+      const generation = connectionRef.current
       setBusy(true)
       setError(null)
       if (!silent) setStatus('connecting')
@@ -110,10 +125,12 @@ export function useDriveBackup({ data, onRestore, notify }) {
       try {
         await requestDriveToken({ prompt: silent ? 'none' : 'select_account' })
         const file = await findBackupFile()
+        if (generation !== connectionRef.current) return false
         const state = loadDriveState() || {}
 
         if (!file) {
-          await uploadNow({ silent: true })
+          const uploaded = await uploadNow({ silent: true })
+          if (!uploaded || generation !== connectionRef.current) return false
           setStatus('connected')
           if (!silent) notifyRef.current?.('Google Drive terhubung. Backup otomatis aktif.')
           return true
@@ -145,15 +162,12 @@ export function useDriveBackup({ data, onRestore, notify }) {
         }
         return true
       } catch (connectError) {
-        if (silent) {
-          setStatus('idle')
-        } else {
-          setError(connectError.message)
-          setStatus('error')
-        }
+        if (generation !== connectionRef.current) return false
+        setError(connectError.message)
+        setStatus(silent ? 'idle' : 'error')
         return false
       } finally {
-        setBusy(false)
+        if (generation === connectionRef.current) setBusy(false)
       }
     },
     [configured, uploadNow]
@@ -196,13 +210,15 @@ export function useDriveBackup({ data, onRestore, notify }) {
         const restoredData = await onRestoreRef.current?.(parsed)
 
         const syncedAt = file.modifiedTime || new Date().toISOString()
+        const restoredHash = dataHash(restoredData || parsed.backup.data)
         saveDriveState({
           fileId: file.id,
           remoteModifiedTime: file.modifiedTime || syncedAt,
           lastSync: syncedAt,
           autoSync: true,
+          dataHash: restoredHash,
         })
-        lastUploadedRef.current = fingerprint(restoredData || parsed.backup.data)
+        lastUploadedRef.current = restoredHash
         setRemote(file)
         setLastSync(syncedAt)
         setAutoSync(true)
@@ -231,30 +247,43 @@ export function useDriveBackup({ data, onRestore, notify }) {
   }, [])
 
   const disconnect = useCallback(async ({ notify = true } = {}) => {
+    // Putuskan dan hapus state lebih dulu; revoke Google boleh selesai belakangan.
+    // Dengan begitu menutup tab saat revoke berjalan tidak meninggalkan state
+    // yang bisa memicu unggahan backup kosong pada peluncuran berikutnya.
+    connectionRef.current += 1
     setBusy(true)
-    try {
-      await revokeDriveToken()
-    } catch {
-      // Tetap putuskan koneksi lokal meskipun revoke gagal.
-    }
     clearDriveState()
     setAutoSync(false)
     setRemote(null)
     setLastSync(null)
     setError(null)
     setStatus(configured ? 'idle' : 'unconfigured')
-    setBusy(false)
+    try {
+      await revokeDriveToken()
+    } catch {
+      // Koneksi lokal sudah diputus meskipun revoke gagal.
+    } finally {
+      setBusy(false)
+    }
     if (notify) notifyRef.current?.('Google Drive diputuskan. Backup otomatis dimatikan.')
   }, [configured])
 
   // Sinkron otomatis: unggah 4 detik setelah data berubah.
   useEffect(() => {
     if (!autoSync || status !== 'connected') return undefined
-    if (fingerprint(data) === lastUploadedRef.current) return undefined
+    if (dataHash(data) === lastUploadedRef.current) return undefined
 
+    const generation = connectionRef.current
     const timer = setTimeout(() => {
+      // Timer lama tidak boleh berjalan setelah disconnect/reconnect.
+      if (generation !== connectionRef.current) return
+      // Sync manual bisa saja sudah mengunggah data yang sama lebih dulu.
+      if (dataHash(data) === lastUploadedRef.current) return
       uploadNow({ silent: true }).catch((syncError) => {
+        if (generation !== connectionRef.current) return
         setError(syncError.message)
+        setStatus('error')
+        notifyRef.current?.(`Backup otomatis gagal: ${syncError.message}`, 'danger')
       })
     }, AUTO_SYNC_DELAY)
 

@@ -73,6 +73,7 @@ export default function TagInput({ value, onChange, suggestions, id }) {
             <button
               key={s}
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => add(s)}
               className="cursor-pointer rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs text-muted transition hover:border-accent/50 hover:bg-accent/10 hover:text-accent-strong"
             >

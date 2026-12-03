@@ -10,7 +10,6 @@ export default function ConfirmDialog({
   message,
   confirmLabel = 'Ya, lanjutkan',
   cancelLabel = 'Batal',
-  danger = true,
   onConfirm,
   onCancel,
 }) {
@@ -77,20 +76,10 @@ export default function ConfirmDialog({
         className="w-full max-w-sm rounded-2xl bg-surface p-5 shadow-2xl shadow-black/20 ring-1 ring-line"
       >
         <div className="flex items-start gap-3">
-          <span
-            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
-              danger ? 'bg-expense/10 text-expense' : 'bg-income/10 text-income'
-            }`}
-          >
-            {danger ? (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="m8 13 3.5 3.5L20 8" />
-              </svg>
-            )}
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-expense/10 text-expense">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+            </svg>
           </span>
           <div className="min-w-0">
             <h2 id="confirm-title" className="text-base font-bold text-ink">
@@ -113,11 +102,7 @@ export default function ConfirmDialog({
           <button
             type="button"
             onClick={onConfirm}
-            className={`cursor-pointer rounded-xl px-4 py-2.5 text-sm font-bold text-white shadow-lg transition ${
-              danger
-                ? 'bg-gradient-to-r from-expense to-expense-strong shadow-expense/20 hover:brightness-110'
-                : 'bg-gradient-to-r from-primary to-primary-strong shadow-primary/20 hover:brightness-110'
-            }`}
+            className="cursor-pointer rounded-xl bg-gradient-to-r from-expense to-expense-strong px-4 py-2.5 text-sm font-bold text-white shadow-lg shadow-expense/20 transition hover:brightness-110"
           >
             {confirmLabel}
           </button>

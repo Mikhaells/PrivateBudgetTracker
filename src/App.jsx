@@ -210,6 +210,7 @@ export default function App() {
   }
 
   const handleDelete = (t) => {
+    if (editing?.id === t.id) setEditing(null)
     setTransactions((prev) => prev.filter((x) => x.id !== t.id))
     showToast(`Transaksi "${t.note || catLabel(t.type, t.category)}" dihapus`, 'danger', {
       label: 'Urungkan',
@@ -241,13 +242,14 @@ export default function App() {
         `Hapus kategori "${category.label}"? Transaksi lama dengan kategori ini tetap tersimpan dan ditampilkan sebagai "${category.id}".`
       )
     ) {
-      return
+      return false
     }
     setCategories((prev) => ({
       ...prev,
       [category.type]: prev[category.type].filter((c) => c.id !== category.id),
     }))
     showToast(`Kategori "${category.label}" dihapus`, 'danger')
+    return true
   }
 
   const handleReset = () => {
@@ -279,6 +281,11 @@ export default function App() {
 
   const handleExportCsv = () => exportCSV(filtered, categories)
   const handleExportPdf = () => exportPDF(filtered, summary, categories)
+
+  // Callback stabil agar effect modal tidak dijalankan ulang (dan fokus tidak dicuri)
+  // setiap App merender ulang.
+  const closeCategories = useCallback(() => setShowCategories(false), [])
+  const cancelReset = useCallback(() => setConfirmReset(false), [])
 
   const backupData = useMemo(
     () => ({ transactions, categories, tags }),
@@ -542,7 +549,7 @@ export default function App() {
       {/* Toast notifikasi */}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex justify-center sm:justify-end sm:pr-6"
+        className="pointer-events-none fixed inset-x-4 bottom-4 z-[70] flex justify-center sm:justify-end sm:pr-6"
       >
         <AnimatePresence>
           {toast && (
@@ -594,7 +601,7 @@ export default function App() {
           categories={categories}
           onSave={handleSaveCategory}
           onDelete={handleDeleteCategory}
-          onClose={() => setShowCategories(false)}
+          onClose={closeCategories}
         />
       )}
 
@@ -604,14 +611,14 @@ export default function App() {
             open
             title="Hapus semua data?"
             message={
-              drive.status === 'connected'
+              drive.status === 'connected' || drive.autoSync
                 ? 'Semua transaksi, kategori tambahan, dan anggaran akan dihapus dari browser ini. Backup di Google Drive tetap tersimpan dan koneksi akan diputuskan, jadi kamu masih bisa memulihkannya nanti. Tindakan ini tidak bisa dibatalkan.'
                 : 'Semua transaksi, kategori tambahan, dan anggaran akan dihapus permanen dari browser ini. Tindakan ini tidak bisa dibatalkan.'
             }
             confirmLabel="Ya, hapus semua"
             cancelLabel="Batal"
             onConfirm={handleReset}
-            onCancel={() => setConfirmReset(false)}
+            onCancel={cancelReset}
           />
         )}
       </AnimatePresence>

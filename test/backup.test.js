@@ -4,6 +4,7 @@ import {
   BACKUP_APP_ID,
   applyBackup,
   buildBackup,
+  dataHash,
   parseBackupText,
   writeBackupToStorage,
 } from '../src/lib/backup.js'
@@ -46,6 +47,24 @@ test('buildBackup lalu parseBackupText menghasilkan data yang sama', () => {
   assert.equal(parsed.ok, true)
   assert.deepEqual(parsed.warnings, [])
   assert.deepEqual(parsed.backup.data, sampleData)
+})
+
+test('dataHash stabil dan berubah saat isi berubah', () => {
+  const hash = dataHash(sampleData)
+  assert.equal(dataHash(sampleData), hash)
+  assert.notEqual(dataHash({ ...sampleData, tags: ['lain'] }), hash)
+  assert.notEqual(dataHash({ ...sampleData, transactions: [] }), hash)
+})
+
+test('dataHash payload backup sama dengan data mentah untuk deteksi no-op', () => {
+  assert.equal(dataHash(buildBackup(sampleData).data), dataHash(sampleData))
+})
+
+test('dataHash stabil terhadap urutan kunci objek', () => {
+  assert.equal(
+    dataHash({ a: 1, b: { c: 2, d: 3 }, list: [{ x: 1, y: 2 }] }),
+    dataHash({ list: [{ y: 2, x: 1 }], b: { d: 3, c: 2 }, a: 1 })
+  )
 })
 
 test('parseBackupText menerima format lama berupa array transaksi', () => {

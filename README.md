@@ -146,7 +146,7 @@ Aplikasi ini adalah **SPA murni client-side**: tidak ada backend, database, atau
 | Web Storage API | LocalStorage untuk transaksi, kategori, tag, dan metadata koneksi Drive |
 | Web Crypto API | `crypto.randomUUID()` sebagai ID transaksi (dengan fallback angka acak) |
 | Intl API | Format mata uang IDR, tanggal, dan label bulan `id-ID` tanpa library i18n tambahan |
-| Google Identity Services | OAuth token client dimuat on-demand dari `accounts.google.com/gsi/client` |
+| Google Identity Services | OAuth token client dimuat lebih awal dari `accounts.google.com/gsi/client` dengan batas tunggu 15 detik |
 | Google Drive REST API v3 | Cari, unduh, dan unggah `budget-tracker-backup.json` di `appDataFolder` (scope `drive.appdata`) |
 | Fetch API | Request ke Drive dengan timeout 30 detik dan retry sekali saat token kedaluwarsa (HTTP 401) |
 
@@ -165,10 +165,12 @@ Aplikasi ini murni **client-side** (SPA). Tidak ada server atau database: semua 
 ├── docs/
 │   └── screenshots/             # Tangkapan layar untuk dokumentasi
 ├── test/
-│   ├── backup.test.js           # Uji round-trip dan validasi backup
+│   ├── backup.test.js           # Uji round-trip, validasi, dan hash backup
 │   ├── analytics.test.js        # Uji ringkasan, anggaran, dan data bulanan
 │   ├── share.test.js            # Uji teks ringkasan untuk dibagikan
-│   └── store.test.js            # Uji normalisasi data LocalStorage
+│   ├── store.test.js            # Uji normalisasi data LocalStorage
+│   ├── transactionForm.test.js  # Uji kategori kosong pada form
+│   └── uploadQueue.test.js      # Uji urutan unggahan Drive
 └── src/
     ├── main.jsx                 # Entry point React
     ├── App.jsx                  # State global, filter, aksi CRUD, komposisi UI
@@ -180,9 +182,11 @@ Aplikasi ini murni **client-side** (SPA). Tidak ada server atau database: semua 
     │   ├── share.js             # Teks ringkasan + share sheet/clipboard
     │   ├── format.js            # Format IDR, tanggal lokal id-ID, slug, parser angka
     │   ├── export.js            # Generator CSV & PDF (jsPDF)
-    │   ├── backup.js            # Build/parse/validasi payload backup
+    │   ├── backup.js            # Build/parse/validasi payload backup + hash isi
+    │   ├── transactionForm.js   # Helper kategori & form awal transaksi
     │   ├── drive.js             # Google Drive API (appDataFolder, OAuth token)
     │   ├── useDriveBackup.js    # Hook: connect, auto-sync, restore, disconnect
+    │   ├── uploadQueue.js       # Antrean agar unggahan Drive berurutan
     │   ├── chartSetup.js        # Registrasi komponen Chart.js
     │   ├── ui.js                # Kelas CSS bersama (kartu, input)
     │   └── useMediaQuery.js     # Helper breakpoint
@@ -244,10 +248,10 @@ Bentuk satu transaksi:
 - **Penyeragaman data lama:** kategori dari LocalStorage dinormalisasi agar selalu memiliki field `type`; transaksi dengan kategori yang sudah dihapus tetap ditampilkan memakai `id`-nya sebagai label.
 - **Lokalisasi:** seluruh angka dan tanggal memakai `Intl.NumberFormat`/`Intl.DateTimeFormat` dengan locale `id-ID`. Nilai input disimpan sebagai angka mentah, sementara tampilan ribuan diformat terpisah dengan posisi kursor yang tetap stabil saat mengetik.
 - **Grafik:** hanya modul Chart.js yang dipakai yang diregistrasi (`ArcElement`, `BarElement`, `CategoryScale`, `LinearScale`, `Legend`, `Tooltip`), dengan font dan warna default yang mengikuti token UI.
-- **Performa:** `jsPDF` diimpor secara dinamis ketika tombol PDF ditekan, riwayat dibatasi 25 baris per halaman, dan backup Drive di-debounce 4 detik dengan perbandingan *fingerprint* data agar tidak mengunggah tanpa perubahan.
-- **Ketahanan error:** data LocalStorage divalidasi dan dinormalisasi saat dimuat (termasuk `tags` yang selalu array); tulisan LocalStorage yang gagal memunculkan toast; restore di-rollback jika ada kunci yang gagal disimpan; parser backup melaporkan data yang dilewati atau dipotong. Request Drive dibatasi 30 detik, mencoba ulang sekali bila token kedaluwarsa, dan membuat ulang file bila dihapus (HTTP 404).
+- **Performa:** `jsPDF` diimpor secara dinamis ketika tombol PDF ditekan, riwayat dibatasi 25 baris per halaman, dan backup Drive di-debounce 4 detik dengan perbandingan hash isi data yang ikut tersimpan di metadata agar tidak mengunggah tanpa perubahan.
+- **Ketahanan error:** data LocalStorage divalidasi dan dinormalisasi saat dimuat (termasuk `tags` yang selalu array); tulisan LocalStorage yang gagal memunculkan toast; restore di-rollback jika ada kunci yang gagal disimpan; parser backup melaporkan data yang dilewati atau dipotong. Request Drive dibatasi 30 detik, mencoba ulang sekali bila token kedaluwarsa, membuat ulang file bila dihapus (HTTP 404), dan mengantrekan unggahan agar versi lama tidak menimpa versi baru. Kegagalan auto-sync memunculkan toast dan status "Coba ulang".
 - **Aksesibilitas:** label dan atribut `aria-*` pada kontrol, `role="radiogroup"` untuk pilihan kategori, `aria-pressed` pada preset filter, *focus trap* dan tombol `Esc` pada dialog, `aria-live` untuk toast, serta dukungan `prefers-reduced-motion`.
-- **Keamanan token:** `drive.js` menyimpan access token di variabel memori (bukan LocalStorage), memberi batas waktu koneksi 2 menit, dan menerjemahkan error OAuth menjadi pesan yang mudah dipahami.
+- **Keamanan token:** `drive.js` menyimpan access token di variabel memori (bukan LocalStorage), memberi batas waktu koneksi 2 menit, dan menerjemahkan error OAuth (pop-up diblokir, browser dalam aplikasi, konfigurasi client) menjadi pesan yang mudah dipahami.
 
 ---
 
@@ -309,7 +313,7 @@ npm run build    # pastikan build produksi berhasil
 npm run preview  # uji hasil build secara lokal
 ```
 
-Tes otomatis memakai **Node Test Runner** bawaan (`node --test`) tanpa dependensi tambahan. Cakupannya ada di `test/backup.test.js` (round-trip, validasi, dan rollback restore), `test/analytics.test.js` (ringkasan, anggaran, dan data bulanan), serta `test/store.test.js` (normalisasi data LocalStorage lama/rusak). Uji manual di browser (desktop + mobile) tetap disarankan untuk alur UI dan OAuth Drive. Aplikasi ditulis dalam JavaScript/JSX; paket `@types/react` hanya dipakai sebagai bantuan intelisense editor.
+Tes otomatis memakai **Node Test Runner** bawaan (`node --test`) tanpa dependensi tambahan. Cakupannya ada di `test/backup.test.js` (round-trip, validasi, hash no-op, dan rollback restore), `test/analytics.test.js` (ringkasan, anggaran, dan data bulanan), `test/store.test.js` (normalisasi data LocalStorage lama/rusak), `test/transactionForm.test.js` (kategori kosong), serta `test/uploadQueue.test.js` (urutan unggahan Drive). Uji manual di browser (desktop + mobile) tetap disarankan untuk alur UI dan OAuth Drive. Aplikasi ditulis dalam JavaScript/JSX; paket `@types/react` hanya dipakai sebagai bantuan intelisense editor.
 
 ---
 

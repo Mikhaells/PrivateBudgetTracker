@@ -152,7 +152,7 @@ export default function CategoryManager({ categories, onSave, onDelete, onClose 
   }
 
   const handleDelete = (cat) => {
-    onDelete(cat)
+    if (!onDelete(cat)) return
     if (editing?.id === cat.id && editing.type === cat.type) resetForm()
   }
 

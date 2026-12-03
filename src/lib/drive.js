@@ -13,6 +13,7 @@ const API_BASE = 'https://www.googleapis.com/drive/v3'
 const UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3'
 const STATE_KEY = 'budget-tracker.drive.v1'
 const REQUEST_TIMEOUT = 30000
+const GIS_TIMEOUT = 15000
 
 export const DRIVE_FILE_NAME = 'budget-tracker-backup.json'
 
@@ -50,21 +51,60 @@ export function clearDriveState() {
 }
 
 function loadGis() {
-  if (typeof window === 'undefined') return Promise.reject(new Error('Google Drive hanya tersedia di browser.'))
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Google Drive hanya tersedia di browser.'))
+  }
   if (window.google?.accounts?.oauth2) return Promise.resolve()
   if (gisPromise) return gisPromise
 
   gisPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = GIS_SRC
-    script.async = true
-    script.defer = true
-    script.onload = () => resolve()
-    script.onerror = () => {
-      gisPromise = null
-      reject(new Error('Gagal memuat Google Identity Services. Periksa koneksi internet.'))
+    // Pakai tag <script> yang sudah dipasang di index.html bila ada.
+    let script = document.querySelector(`script[src="${GIS_SRC}"]`)
+    let timer
+    let done = false
+
+    const finish = (fn, value) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      script?.removeEventListener('load', onLoad)
+      script?.removeEventListener('error', onError)
+      fn(value)
     }
-    document.head.appendChild(script)
+    const onLoad = () => {
+      if (window.google?.accounts?.oauth2) {
+        finish(resolve)
+        return
+      }
+      gisPromise = null
+      finish(reject, new Error('Google Identity Services tidak tersedia. Muat ulang halaman lalu coba lagi.'))
+    }
+    const onError = () => {
+      gisPromise = null
+      finish(reject, new Error('Gagal memuat Google Identity Services. Periksa koneksi internet.'))
+    }
+
+    timer = setTimeout(() => {
+      gisPromise = null
+      finish(reject, new Error('Google Identity Services lama dimuat. Periksa koneksi internet lalu coba lagi.'))
+    }, GIS_TIMEOUT)
+
+    if (script) {
+      script.addEventListener('load', onLoad)
+      script.addEventListener('error', onError)
+    } else {
+      const created = document.createElement('script')
+      created.src = GIS_SRC
+      created.async = true
+      created.defer = true
+      created.addEventListener('load', onLoad)
+      created.addEventListener('error', onError)
+      document.head.appendChild(created)
+      script = created
+    }
+
+    // Script bisa selesai dimuat sebelum listener terpasang.
+    if (window.google?.accounts?.oauth2) onLoad()
   })
   return gisPromise
 }
@@ -75,6 +115,18 @@ function friendlyTokenError(error) {
     return 'Sesi Google sudah berakhir. Hubungkan ulang Google Drive.'
   }
   if (error === 'popup_closed') return 'Jendela login Google ditutup sebelum selesai.'
+  if (error === 'popup_failed_to_open') {
+    return 'Jendela login Google tidak bisa dibuka. Izinkan pop-up untuk situs ini lalu coba lagi.'
+  }
+  if (error === 'browser_not_supported' || error === 'disallowed_useragent') {
+    return 'Login Google diblokir di browser dalam aplikasi. Buka halaman ini di Safari atau Chrome.'
+  }
+  if (error === 'invalid_client') {
+    return 'Konfigurasi OAuth Google tidak valid. Periksa VITE_GOOGLE_CLIENT_ID.'
+  }
+  if (error === 'origin_mismatch' || error === 'redirect_uri_mismatch') {
+    return 'Alamat situs ini belum diizinkan di Google Cloud Console.'
+  }
   return error || 'Gagal terhubung ke Google Drive.'
 }
 
@@ -82,7 +134,10 @@ export async function requestDriveToken({ prompt = 'select_account' } = {}) {
   if (!isDriveConfigured()) {
     throw new Error('Google Drive belum disiapkan. Isi VITE_GOOGLE_CLIENT_ID terlebih dahulu.')
   }
-  await loadGis()
+  // Jangan await bila GIS sudah siap: tap pertama di iOS harus tetap membuka popup.
+  if (!window.google?.accounts?.oauth2) {
+    await loadGis()
+  }
 
   return new Promise((resolve, reject) => {
     let settled = false
@@ -102,7 +157,7 @@ export async function requestDriveToken({ prompt = 'select_account' } = {}) {
       scope: DRIVE_SCOPE,
       callback: (response) => {
         if (response?.error) {
-          finish(reject, new Error(friendlyTokenError(response.error_description || response.error)))
+          finish(reject, new Error(friendlyTokenError(response.error || response.error_description)))
           return
         }
         accessToken = response.access_token
@@ -111,7 +166,8 @@ export async function requestDriveToken({ prompt = 'select_account' } = {}) {
         finish(resolve, accessToken)
       },
       error_callback: (error) => {
-        finish(reject, new Error(friendlyTokenError(error?.message || error?.type)))
+        const reason = error?.type && error.type !== 'unknown' ? error.type : error?.message || error?.type
+        finish(reject, new Error(friendlyTokenError(reason)))
       },
     })
 
