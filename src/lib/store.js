@@ -1,10 +1,101 @@
-import { CATEGORIES_KEY, STORAGE_KEY, TAGS_KEY } from './constants'
+import {
+  CATEGORIES_KEY,
+  LIMITS,
+  SEEDED_KEY,
+  STORAGE_KEY,
+  TAGS_KEY,
+  TYPES,
+} from './constants.js'
+import { daysAgoISO, isValidISODate } from './format.js'
+
+const FALLBACK_COLOR = '#78716c'
 
 function safeJsonParse(value, fallback) {
   try {
     return value ? JSON.parse(value) : fallback
   } catch {
     return fallback
+  }
+}
+
+function readStorage(key, fallback = null) {
+  try {
+    return localStorage.getItem(key) ?? fallback
+  } catch {
+    return fallback
+  }
+}
+
+function toText(value, max) {
+  if (typeof value !== 'string' && typeof value !== 'number') return ''
+  const text = String(value).trim()
+  return text.length > max ? text.slice(0, max) : text
+}
+
+// Menerima angka maupun string lama seperti "Rp 850.000".
+function toAmount(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) && value > 0 ? Math.round(value) : 0
+  }
+  if (typeof value !== 'string') return 0
+  const cleaned = value.trim()
+  if (!cleaned || cleaned.startsWith('-')) return 0
+  const digits = cleaned.replace(/[^\d]/g, '')
+  if (!digits) return 0
+  const amount = Number(digits)
+  return Number.isFinite(amount) && amount > 0 ? amount : 0
+}
+
+function toColor(value) {
+  const color = toText(value, 20)
+  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color) ? color : FALLBACK_COLOR
+}
+
+function normalizeTags(value) {
+  const items = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? value.split(',')
+      : []
+  const tags = []
+  for (const item of items) {
+    const tag = toText(item, LIMITS.tag)
+    if (tag && !tags.includes(tag)) tags.push(tag)
+    if (tags.length >= LIMITS.tags) break
+  }
+  return tags
+}
+
+function normalizeTransaction(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const type = raw.type === TYPES.INCOME ? TYPES.INCOME : raw.type === TYPES.EXPENSE ? TYPES.EXPENSE : null
+  if (!type) return null
+  const amount = toAmount(raw.amount)
+  if (!amount) return null
+  const date = typeof raw.date === 'string' ? raw.date.trim().slice(0, 10) : ''
+  if (!isValidISODate(date)) return null
+
+  const createdAt = Number(raw.createdAt)
+  return {
+    id: toText(raw.id, LIMITS.id) || uid(),
+    type,
+    amount,
+    category: toText(raw.category, LIMITS.id) || 'lainnya',
+    date,
+    note: toText(raw.note, LIMITS.note),
+    tags: normalizeTags(raw.tags),
+    createdAt: Number.isFinite(createdAt) && createdAt > 0 ? createdAt : new Date(`${date}T00:00:00`).getTime(),
+  }
+}
+
+function writeJson(key, value) {
+  const next = JSON.stringify(value)
+  try {
+    if (localStorage.getItem(key) === next) return true
+    localStorage.setItem(key, next)
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -15,54 +106,120 @@ export function uid() {
 }
 
 export function loadTransactions() {
-  return safeJsonParse(localStorage.getItem(STORAGE_KEY), [])
+  const parsed = safeJsonParse(readStorage(STORAGE_KEY), [])
+  if (!Array.isArray(parsed)) return []
+
+  const transactions = []
+  const seen = new Set()
+  for (const raw of parsed) {
+    const transaction = normalizeTransaction(raw)
+    if (!transaction || seen.has(transaction.id)) continue
+    seen.add(transaction.id)
+    transactions.push(transaction)
+  }
+  return transactions
 }
 
 export function saveTransactions(transactions) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions))
+  return writeJson(STORAGE_KEY, transactions)
 }
 
 export function loadTags() {
-  return safeJsonParse(localStorage.getItem(TAGS_KEY), [])
+  const parsed = safeJsonParse(readStorage(TAGS_KEY), [])
+  if (!Array.isArray(parsed)) return []
+
+  const tags = []
+  for (const item of parsed) {
+    const tag = toText(item, LIMITS.tag)
+    if (tag && !tags.includes(tag)) tags.push(tag)
+  }
+  return tags
 }
 
 export function saveTags(tags) {
-  localStorage.setItem(TAGS_KEY, JSON.stringify(tags))
+  return writeJson(TAGS_KEY, tags)
 }
 
 export function loadCategories() {
-  return safeJsonParse(localStorage.getItem(CATEGORIES_KEY), null)
+  const parsed = safeJsonParse(readStorage(CATEGORIES_KEY), null)
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  if (!Array.isArray(parsed.expense) && !Array.isArray(parsed.income)) return null
+
+  const output = { [TYPES.EXPENSE]: [], [TYPES.INCOME]: [] }
+  for (const type of [TYPES.EXPENSE, TYPES.INCOME]) {
+    const list = Array.isArray(parsed[type]) ? parsed[type] : []
+    const seen = new Set()
+    for (const raw of list) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+      const id = toText(raw.id, LIMITS.id)
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+
+      const category = {
+        id,
+        type,
+        label: toText(raw.label, LIMITS.label) || id,
+        color: toColor(raw.color),
+      }
+      const icon = toText(raw.icon, 40)
+      if (icon) category.icon = icon
+      if (type === TYPES.EXPENSE) category.budget = toAmount(raw.budget)
+      output[type].push(category)
+    }
+  }
+  return output
 }
 
 export function saveCategories(categories) {
-  localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories))
+  return writeJson(CATEGORIES_KEY, categories)
 }
 
 export function clearAll() {
-  localStorage.removeItem(STORAGE_KEY)
-  localStorage.removeItem(TAGS_KEY)
+  const keys = [STORAGE_KEY, TAGS_KEY, CATEGORIES_KEY]
+  const previous = new Map()
+  try {
+    for (const key of keys) previous.set(key, localStorage.getItem(key))
+    for (const key of keys) localStorage.removeItem(key)
+    return true
+  } catch {
+    // Kembalikan nilai yang sempat terhapus agar data tidak setengah hilang.
+    for (const [key, value] of previous) {
+      try {
+        if (value === null) localStorage.removeItem(key)
+        else localStorage.setItem(key, value)
+      } catch {
+        // noop
+      }
+    }
+    return false
+  }
+}
+
+export function isSeeded() {
+  return readStorage(SEEDED_KEY) === '1'
+}
+
+export function markSeeded() {
+  try {
+    localStorage.setItem(SEEDED_KEY, '1')
+    return true
+  } catch {
+    return false
+  }
 }
 
 // Contoh data agar grafik tidak kosong saat pertama kali dibuka.
 export function createSeedTransactions() {
-  const today = new Date()
-  const iso = (d) => d.toISOString().slice(0, 10)
-  const daysAgo = (n) => {
-    const d = new Date(today)
-    d.setDate(d.getDate() - n)
-    return iso(d)
-  }
-
   return [
-    { id: uid(), type: 'income', amount: 7500000, category: 'gaji', date: daysAgo(18), note: 'Gaji bulanan', tags: ['rutin'], createdAt: Date.now() },
-    { id: uid(), type: 'income', amount: 1500000, category: 'freelance', date: daysAgo(9), note: 'Project landing page', tags: ['side-job'], createdAt: Date.now() },
-    { id: uid(), type: 'income', amount: 250000, category: 'bonus', date: daysAgo(4), note: 'Bonus performa', tags: ['performa'], createdAt: Date.now() },
-    { id: uid(), type: 'expense', amount: 850000, category: 'makanan', date: daysAgo(14), note: 'Belanja bulanan', tags: ['kebutuhan'], createdAt: Date.now() },
-    { id: uid(), type: 'expense', amount: 350000, category: 'makanan', date: daysAgo(7), note: 'Makan di luar', tags: ['harian'], createdAt: Date.now() },
-    { id: uid(), type: 'expense', amount: 400000, category: 'transportasi', date: daysAgo(12), note: 'Top up e-money', tags: ['bensin'], createdAt: Date.now() },
-    { id: uid(), type: 'expense', amount: 1200000, category: 'tagihan', date: daysAgo(8), note: 'Listrik & internet', tags: ['rumah'], createdAt: Date.now() },
-    { id: uid(), type: 'expense', amount: 300000, category: 'hiburan', date: daysAgo(3), note: 'Streaming + tiket', tags: ['liburan'], createdAt: Date.now() },
-    { id: uid(), type: 'expense', amount: 200000, category: 'kesehatan', date: daysAgo(5), note: 'Vitamin', tags: ['kebutuhan'], createdAt: Date.now() },
-    { id: uid(), type: 'expense', amount: 500000, category: 'pendidikan', date: daysAgo(10), note: 'Kursus online', tags: ['belajar'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.INCOME, amount: 7500000, category: 'gaji', date: daysAgoISO(18), note: 'Gaji bulanan', tags: ['rutin'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.INCOME, amount: 1500000, category: 'freelance', date: daysAgoISO(9), note: 'Project landing page', tags: ['side-job'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.INCOME, amount: 250000, category: 'bonus', date: daysAgoISO(4), note: 'Bonus performa', tags: ['performa'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.EXPENSE, amount: 850000, category: 'makanan', date: daysAgoISO(14), note: 'Belanja bulanan', tags: ['kebutuhan'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.EXPENSE, amount: 350000, category: 'makanan', date: daysAgoISO(7), note: 'Makan di luar', tags: ['harian'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.EXPENSE, amount: 400000, category: 'transportasi', date: daysAgoISO(12), note: 'Top up e-money', tags: ['bensin'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.EXPENSE, amount: 1200000, category: 'tagihan', date: daysAgoISO(8), note: 'Listrik & internet', tags: ['rumah'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.EXPENSE, amount: 300000, category: 'hiburan', date: daysAgoISO(3), note: 'Streaming + tiket', tags: ['liburan'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.EXPENSE, amount: 200000, category: 'kesehatan', date: daysAgoISO(5), note: 'Vitamin', tags: ['kebutuhan'], createdAt: Date.now() },
+    { id: uid(), type: TYPES.EXPENSE, amount: 500000, category: 'pendidikan', date: daysAgoISO(10), note: 'Kursus online', tags: ['belajar'], createdAt: Date.now() },
   ]
 }

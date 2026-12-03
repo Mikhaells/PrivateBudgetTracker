@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { LIMITS } from '../lib/constants'
 
 const normalize = (s) => s.trim().toLowerCase()
 
@@ -12,9 +13,9 @@ export default function TagInput({ value, onChange, suggestions, id }) {
   }, [draft, suggestions])
 
   const add = (raw) => {
-    const tag = raw.trim().replace(/^#/, '')
+    const tag = raw.trim().replace(/^#/, '').slice(0, LIMITS.tag)
     if (!tag) return
-    if (!value.includes(tag)) onChange([...value, tag])
+    if (value.length < LIMITS.tags && !value.includes(tag)) onChange([...value, tag])
     setDraft('')
   }
 
@@ -57,10 +58,14 @@ export default function TagInput({ value, onChange, suggestions, id }) {
           onBlur={() => {
             if (draft.trim()) add(draft)
           }}
+          maxLength={LIMITS.tag}
           placeholder={value.length ? '' : 'Ketik tag lalu Enter, contoh: kebutuhan'}
           className="min-w-40 flex-1 bg-transparent py-1 text-sm text-ink placeholder:text-muted focus:outline-none"
         />
       </div>
+      <p className="mt-1 text-[11px] text-muted">
+        {value.length}/{LIMITS.tags} tag
+      </p>
 
       {filtered.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
-import { CATEGORY_ICONS, TYPES, TYPE_LABELS } from '../lib/constants'
+import { CATEGORY_ICONS, TYPES, TYPE_LABELS, categoryMeta } from '../lib/constants'
 import { formatCurrency, formatDate } from '../lib/format'
 import { CARD_CLS } from '../lib/ui'
 
@@ -13,11 +13,6 @@ function rowEntrance(i) {
     viewport: { once: true, amount: 0.15 },
     transition: { delay: Math.min(i * 0.04, 0.4), type: 'spring', stiffness: 160, damping: 20 },
   }
-}
-
-function catMeta(type, id, categories) {
-  const defs = categories?.[type] || []
-  return defs.find((c) => c.id === id) || { id, label: id, color: '#78716c', icon: 'lainnya' }
 }
 
 function EmptyState() {
@@ -65,7 +60,7 @@ function ActionButton({ label, tone, onClick, icon }) {
 }
 
 function MobileCard({ t, onEdit, onDelete, categories, index }) {
-  const meta = catMeta(t.type, t.category, categories)
+  const meta = categoryMeta(t.type, t.category, categories)
   const income = t.type === TYPES.INCOME
 
   return (
@@ -93,7 +88,7 @@ function MobileCard({ t, onEdit, onDelete, categories, index }) {
         <p className="mt-0.5 truncate text-xs text-muted">
           {t.note || <span className="text-muted">Tanpa catatan</span>}
         </p>
-        {t.tags?.length > 0 && (
+        {Array.isArray(t.tags) && t.tags.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1">
             {t.tags.map((tag) => (
               <span key={tag} className="rounded-full bg-accent/10 px-1.5 py-0.5 text-[11px] font-medium text-accent-strong">
@@ -135,7 +130,7 @@ export default function TransactionList({ transactions, onEdit, onDelete, catego
   if (!transactions.length) return <EmptyState />
 
   const sorted = [...transactions].sort(
-    (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt)
+    (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.createdAt || 0) - (a.createdAt || 0))
   )
   const shown = sorted.slice(0, visible)
   const remaining = sorted.length - shown.length
@@ -177,7 +172,7 @@ export default function TransactionList({ transactions, onEdit, onDelete, catego
           </thead>
           <tbody>
             {shown.map((t, i) => {
-              const meta = catMeta(t.type, t.category, categories)
+              const meta = categoryMeta(t.type, t.category, categories)
               const income = t.type === TYPES.INCOME
               return (
                 <motion.tr
@@ -206,7 +201,7 @@ export default function TransactionList({ transactions, onEdit, onDelete, catego
                     <p className="truncate text-ink/80">
                       {t.note || <span className="text-muted">Tanpa catatan</span>}
                     </p>
-                    {t.tags?.length > 0 && (
+                    {Array.isArray(t.tags) && t.tags.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1">
                         {t.tags.map((tag) => (
                           <span key={tag} className="rounded-full bg-accent/10 px-1.5 py-0.5 text-[11px] font-medium text-accent-strong">

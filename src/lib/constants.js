@@ -13,6 +13,16 @@ export const TYPE_LABELS = {
   [TYPES.EXPENSE]: 'Pengeluaran',
 }
 
+// Batas yang sama dipakai form dan parser backup, agar data yang valid di UI
+// tidak dipotong saat dipulihkan dari Drive.
+export const LIMITS = {
+  note: 500,
+  label: 80,
+  id: 100,
+  tag: 40,
+  tags: 25,
+}
+
 // Kategori bawaan — dipakai sebagai data awal, lalu disimpan ke LocalStorage
 // sehingga pengguna bisa menambah/mengedit/menghapus kategori dan anggarannya.
 export const DEFAULT_CATEGORIES = {
@@ -34,8 +44,6 @@ export const DEFAULT_CATEGORIES = {
     { id: 'lainnya', label: 'Lainnya', color: '#78716c', type: TYPES.INCOME },
   ],
 }
-
-export const DEFAULT_CATEGORY_ID = 'makanan'
 
 // Ikon inline (SVG path) per kategori untuk tampilan lebih hidup.
 export const CATEGORY_ICONS = {
@@ -64,6 +72,21 @@ export const CHART_COLORS = [
   '#dc2626', '#d97706', '#059669', '#1f2937', '#7c2d12',
   '#0f766e', '#a16207', '#4d7c0f', '#9f1239', '#78716c',
 ]
+
+// Satu-satunya tempat mencari label, warna, dan ikon kategori, supaya
+// fallback-nya konsisten di grafik, daftar transaksi, dan ekspor.
+export function categoryMeta(type, id, categories, fallbackColor = '#78716c') {
+  const defs = categories?.[type]
+  const def = Array.isArray(defs) ? defs.find((c) => c.id === id) : null
+  if (!def) return { id, label: id || '-', color: fallbackColor, icon: 'lainnya' }
+  return {
+    ...def,
+    id: def.id || id,
+    label: def.label || id || '-',
+    color: def.color || fallbackColor,
+    icon: def.icon || def.id || 'lainnya',
+  }
+}
 
 // Pilihan ikon yang bisa dipakai untuk kategori baru (path-nya ada di CATEGORY_ICONS).
 export const CATEGORY_ICON_CHOICES = [

@@ -12,6 +12,7 @@ const GIS_SRC = 'https://accounts.google.com/gsi/client'
 const API_BASE = 'https://www.googleapis.com/drive/v3'
 const UPLOAD_BASE = 'https://www.googleapis.com/upload/drive/v3'
 const STATE_KEY = 'budget-tracker.drive.v1'
+const REQUEST_TIMEOUT = 30000
 
 export const DRIVE_FILE_NAME = 'budget-tracker-backup.json'
 
@@ -127,8 +128,14 @@ async function ensureDriveToken() {
   return requestDriveToken({ prompt: 'none' })
 }
 
-export function hasDriveToken() {
-  return Boolean(accessToken && Date.now() < tokenExpiresAt)
+function requestSignal() {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(REQUEST_TIMEOUT)
+  }
+  if (typeof AbortController === 'undefined') return undefined
+  const controller = new AbortController()
+  setTimeout(() => controller.abort(), REQUEST_TIMEOUT)
+  return controller.signal
 }
 
 export async function revokeDriveToken() {
@@ -150,13 +157,22 @@ export async function revokeDriveToken() {
 
 async function driveRequest(url, options = {}, retry = true) {
   const token = await ensureDriveToken()
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(options.headers || {}),
-    },
-  })
+  let response
+  try {
+    response = await fetch(url, {
+      ...options,
+      signal: options.signal || requestSignal(),
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(options.headers || {}),
+      },
+    })
+  } catch (error) {
+    if (error?.name === 'AbortError' || error?.name === 'TimeoutError') {
+      throw new Error('Permintaan ke Google Drive melebihi 30 detik. Periksa koneksi lalu coba lagi.')
+    }
+    throw error
+  }
 
   if (response.status === 401 && retry) {
     accessToken = null

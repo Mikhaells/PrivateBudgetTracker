@@ -1,9 +1,8 @@
-import { TYPE_LABELS } from './constants'
-import { formatCurrency, formatDate } from './format'
+import { TYPE_LABELS, categoryMeta } from './constants.js'
+import { formatCurrency, formatDate, todayISO } from './format.js'
 
 function categoryLabel(type, id, categories) {
-  const defs = categories?.[type] || []
-  return defs.find((c) => c.id === id)?.label || id || '-'
+  return categoryMeta(type, id, categories).label || '-'
 }
 
 function rowsFrom(transactions, categories) {
@@ -15,14 +14,16 @@ function rowsFrom(transactions, categories) {
       Tipe: TYPE_LABELS[t.type] || t.type,
       Kategori: categoryLabel(t.type, t.category, categories),
       Catatan: t.note || '-',
-      Tag: (t.tags || []).join(', ') || '-',
+      Tag: (Array.isArray(t.tags) ? t.tags : []).join(', ') || '-',
       Jumlah: t.amount,
     }))
 }
 
 function toCSV(value) {
-  const str = String(value ?? '')
-  return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str
+  let str = String(value ?? '')
+  // Cegah sel yang diawali karakter formula dieksekusi Excel/Sheets.
+  if (/^[=+\-@\t\r\n]/.test(str)) str = `'${str}`
+  return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str
 }
 
 export function exportCSV(transactions, categories, filename = 'transaksi') {
@@ -36,17 +37,26 @@ export function exportCSV(transactions, categories, filename = 'transaksi') {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `${filename}-${new Date().toISOString().slice(0, 10)}.csv`
+  a.download = `${filename}-${todayISO()}.csv`
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
 }
 
+function fitText(doc, text, maxWidth) {
+  const str = String(text).replace(/\s+/g, ' ').trim()
+  if (doc.getTextWidth(str) <= maxWidth) return str
+  let out = str
+  while (out.length > 1 && doc.getTextWidth(`${out}…`) > maxWidth) out = out.slice(0, -1)
+  return `${out}…`
+}
+
 export async function exportPDF(transactions, summary, categories, filename = 'laporan-keuangan') {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF()
   const pageWidth = doc.internal.pageSize.getWidth()
+  const pageHeight = doc.internal.pageSize.getHeight()
   const margin = 14
   const contentWidth = pageWidth - margin * 2
 
@@ -78,7 +88,7 @@ export async function exportPDF(transactions, summary, categories, filename = 'l
 
   // Header tabel
   const headers = ['Tanggal', 'Tipe', 'Kategori', 'Catatan', 'Tag', 'Jumlah']
-  const widths = [26, 24, 40, 40, 34, contentWidth - 26 - 24 - 40 - 40 - 34]
+  const widths = [24, 22, 36, 52, 24, contentWidth - 24 - 22 - 36 - 52 - 24]
   const rows = rowsFrom(transactions, categories)
 
   const drawHeader = (y) => {
@@ -103,9 +113,10 @@ export async function exportPDF(transactions, summary, categories, filename = 'l
   doc.setFont('helvetica', 'normal')
 
   rows.forEach((r, idx) => {
-    if (top > doc.internal.pageSize.getHeight() - 20) {
+    if (top > pageHeight - 20) {
       doc.addPage()
       drawHeader(newPageTop)
+      doc.setFont('helvetica', 'normal')
       top = newPageTop + headerHeight + gapAfterHeader
     }
     if (idx % 2 === 1) {
@@ -117,11 +128,22 @@ export async function exportPDF(transactions, summary, categories, filename = 'l
     values.forEach((v, i) => {
       doc.setTextColor(17, 24, 39)
       doc.setFontSize(8.5)
-      doc.text(String(v), x + 2, top + 6)
+      const text = fitText(doc, v, widths[i] - 4)
+      if (i === headers.length - 1) doc.text(text, x + widths[i] - 2, top + 6, { align: 'right' })
+      else doc.text(text, x + 2, top + 6)
       x += widths[i]
     })
     top += rowHeight
   })
 
-  doc.save(`${filename}-${new Date().toISOString().slice(0, 10)}.pdf`)
+  const pageCount = doc.getNumberOfPages()
+  for (let page = 1; page <= pageCount; page += 1) {
+    doc.setPage(page)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(120, 113, 108)
+    doc.text(`Halaman ${page} dari ${pageCount}`, pageWidth / 2, pageHeight - 8, { align: 'center' })
+  }
+
+  doc.save(`${filename}-${todayISO()}.pdf`)
 }

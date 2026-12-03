@@ -1,5 +1,5 @@
-import { CHART_COLORS, DEFAULT_CATEGORIES, TYPES } from './constants'
-import { monthKey, monthLabel } from './format'
+import { CHART_COLORS, DEFAULT_CATEGORIES, TYPES, categoryMeta } from './constants.js'
+import { monthKey, monthLabel } from './format.js'
 
 export function summarize(transactions) {
   return transactions.reduce(
@@ -18,14 +18,11 @@ export function expenseByCategory(transactions, categories) {
   for (const t of expenseList) {
     map.set(t.category, (map.get(t.category) || 0) + (Number(t.amount) || 0))
   }
-  const catDefs = categories?.expense || DEFAULT_CATEGORIES.expense
   return [...map.entries()]
-    .map(([id, value]) => ({
-      id,
-      label: catDefs.find((c) => c.id === id)?.label || id,
-      value,
-      color: catDefs.find((c) => c.id === id)?.color || CHART_COLORS[map.size % CHART_COLORS.length],
-    }))
+    .map(([id, value], idx) => {
+      const meta = categoryMeta(TYPES.EXPENSE, id, categories, CHART_COLORS[idx % CHART_COLORS.length])
+      return { id, label: meta.label, value, color: meta.color }
+    })
     .sort((a, b) => b.value - a.value)
 }
 
@@ -58,6 +55,7 @@ export function monthlyComparison(transactions) {
   const buckets = new Map()
   for (const t of transactions) {
     const key = monthKey(t.date)
+    if (!key) continue
     if (!buckets.has(key)) buckets.set(key, { income: 0, expense: 0 })
     const b = buckets.get(key)
     if (t.type === TYPES.INCOME) b.income += Number(t.amount) || 0
@@ -69,11 +67,6 @@ export function monthlyComparison(transactions) {
     income: keys.map((k) => buckets.get(k).income),
     expense: keys.map((k) => buckets.get(k).expense),
   }
-}
-
-// Data untuk chart bar "pengeluaran per kategori" dalam rentang aktif.
-export function expenseByCategoryOverTime(transactions, categories) {
-  return expenseByCategory(transactions, categories)
 }
 
 export function allTags(transactions) {

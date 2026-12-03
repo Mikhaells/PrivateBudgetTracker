@@ -1,5 +1,6 @@
 import {
   CATEGORIES_KEY,
+  LIMITS,
   SEEDED_KEY,
   STORAGE_KEY,
   TAGS_KEY,
@@ -9,11 +10,6 @@ import {
 export const BACKUP_APP_ID = 'private-budget-tracker'
 export const BACKUP_VERSION = 1
 
-const MAX_NOTE = 500
-const MAX_LABEL = 80
-const MAX_ID = 100
-const MAX_TAG = 40
-const MAX_TAGS = 25
 const FALLBACK_COLOR = '#78716c'
 
 function isPlainObject(value) {
@@ -60,14 +56,41 @@ function toDate(value) {
   return text
 }
 
-function toTags(value) {
-  if (!Array.isArray(value)) return []
+function tagItems(value) {
+  if (Array.isArray(value)) return value
+  return typeof value === 'string' ? value.split(',') : []
+}
+
+function toTags(value, onTruncate) {
   const tags = []
-  for (const item of value) {
-    const tag = toText(item, MAX_TAG)
-    if (tag && !tags.includes(tag)) tags.push(tag)
-    if (tags.length >= MAX_TAGS) break
+  let truncated = false
+  for (const item of tagItems(value)) {
+    const raw = typeof item === 'string' || typeof item === 'number' ? String(item).trim() : ''
+    if (!raw) continue
+    const tag = toText(raw, LIMITS.tag)
+    if (tag.length !== raw.length) truncated = true
+    if (!tags.includes(tag)) {
+      if (tags.length < LIMITS.tags) tags.push(tag)
+      else truncated = true
+    }
   }
+  if (truncated) onTruncate?.()
+  return tags
+}
+
+// Daftar saran tag global tidak dibatasi 25; batas itu hanya untuk tag
+// per transaksi. Menyaring semua tag unik di sini menghindari saran hilang.
+function toTagList(value, onTruncate) {
+  const tags = []
+  let truncated = false
+  for (const item of tagItems(value)) {
+    const raw = typeof item === 'string' || typeof item === 'number' ? String(item).trim() : ''
+    if (!raw) continue
+    const tag = toText(raw, LIMITS.tag)
+    if (tag.length !== raw.length) truncated = true
+    if (tag && !tags.includes(tag)) tags.push(tag)
+  }
+  if (truncated) onTruncate?.()
   return tags
 }
 
@@ -77,7 +100,7 @@ function newId() {
     : `id-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 }
 
-function normalizeTransaction(raw) {
+function normalizeTransaction(raw, stats) {
   if (!isPlainObject(raw)) return null
   const type = raw.type === TYPES.INCOME ? TYPES.INCOME : raw.type === TYPES.EXPENSE ? TYPES.EXPENSE : null
   if (!type) return null
@@ -86,20 +109,23 @@ function normalizeTransaction(raw) {
   const date = toDate(raw.date)
   if (!date) return null
 
+  if (typeof raw.note === 'string' && raw.note.trim().length > LIMITS.note) stats.notes += 1
   const createdAt = Number(raw.createdAt)
   return {
-    id: toText(raw.id, MAX_ID) || newId(),
+    id: toText(raw.id, LIMITS.id) || newId(),
     type,
     amount,
-    category: toText(raw.category, MAX_ID) || 'lainnya',
+    category: toText(raw.category, LIMITS.id) || 'lainnya',
     date,
-    note: toText(raw.note, MAX_NOTE),
-    tags: toTags(raw.tags),
+    note: toText(raw.note, LIMITS.note),
+    tags: toTags(raw.tags, () => {
+      stats.tags += 1
+    }),
     createdAt: Number.isFinite(createdAt) && createdAt > 0 ? createdAt : new Date(`${date}T00:00:00`).getTime(),
   }
 }
 
-function normalizeCategories(raw, warnings) {
+function normalizeCategories(raw, warnings, stats) {
   if (!isPlainObject(raw)) return null
   const output = { [TYPES.EXPENSE]: [], [TYPES.INCOME]: [] }
   let invalid = 0
@@ -112,16 +138,17 @@ function normalizeCategories(raw, warnings) {
         invalid += 1
         continue
       }
-      const id = toText(item.id, MAX_ID)
+      const id = toText(item.id, LIMITS.id)
       if (!id || seen.has(id)) {
         invalid += 1
         continue
       }
       seen.add(id)
+      if (typeof item.label === 'string' && item.label.trim().length > LIMITS.label) stats.labels += 1
       const category = {
         id,
         type,
-        label: toText(item.label, MAX_LABEL) || id,
+        label: toText(item.label, LIMITS.label) || id,
         color: toColor(item.color),
       }
       const icon = toText(item.icon, 40)
@@ -149,11 +176,12 @@ function normalizeData(data, warnings) {
   const rawTransactions = Array.isArray(data.transactions) ? data.transactions : []
   const transactions = []
   const seenIds = new Set()
+  const stats = { notes: 0, tags: 0, labels: 0 }
   let invalid = 0
   let duplicates = 0
 
   for (const raw of rawTransactions) {
-    const transaction = normalizeTransaction(raw)
+    const transaction = normalizeTransaction(raw, stats)
     if (!transaction) {
       invalid += 1
       continue
@@ -168,11 +196,25 @@ function normalizeData(data, warnings) {
 
   if (invalid) warnings.push(`${invalid} transaksi dilewati karena formatnya tidak valid.`)
   if (duplicates) warnings.push(`${duplicates} transaksi dilewati karena ID-nya duplikat.`)
+  if (stats.notes) warnings.push(`${stats.notes} catatan dipotong menjadi ${LIMITS.note} karakter.`)
+  if (stats.tags) {
+    warnings.push(
+      `${stats.tags} transaksi memiliki tag yang dipotong (maksimal ${LIMITS.tags} tag, ${LIMITS.tag} karakter per tag).`
+    )
+  }
 
-  const categories = normalizeCategories(data.categories, warnings)
-  const tags = Array.isArray(data.tags)
-    ? toTags(data.tags)
-    : toTags(transactions.flatMap((transaction) => transaction.tags))
+  const categories = normalizeCategories(data.categories, warnings, stats)
+  if (stats.labels) warnings.push(`${stats.labels} nama kategori dipotong menjadi ${LIMITS.label} karakter.`)
+  const tagWarnings = { truncated: false }
+  const tagSource = Array.isArray(data.tags)
+    ? data.tags
+    : transactions.flatMap((transaction) => transaction.tags)
+  const tags = toTagList(tagSource, () => {
+    tagWarnings.truncated = true
+  })
+  if (tagWarnings.truncated) {
+    warnings.push(`Beberapa tag di daftar saran dipotong menjadi ${LIMITS.tag} karakter.`)
+  }
 
   if (categories) {
     const unknown = transactions.filter(
@@ -209,7 +251,7 @@ export function buildBackup({ transactions, categories, tags }) {
   }
 }
 
-export function parseBackupText(text, { sourceName = 'file' } = {}) {
+export function parseBackupText(text) {
   if (typeof text !== 'string' || !text.trim()) {
     return { ok: false, error: 'File backup kosong.' }
   }
@@ -280,7 +322,7 @@ export function parseBackupText(text, { sourceName = 'file' } = {}) {
     data: normalized,
   }
 
-  return { ok: true, backup, warnings, sourceName }
+  return { ok: true, backup, warnings }
 }
 
 export function applyBackup({ current, incoming }) {
@@ -295,8 +337,27 @@ export function applyBackup({ current, incoming }) {
 // dipakai/diuji tanpa DOM. Efek sampingnya identik dengan saveTransactions,
 // saveCategories, dan saveTags.
 export function writeBackupToStorage(data) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data.transactions))
-  localStorage.setItem(CATEGORIES_KEY, JSON.stringify(data.categories))
-  localStorage.setItem(TAGS_KEY, JSON.stringify(data.tags))
-  localStorage.setItem(SEEDED_KEY, '1')
+  const next = {
+    [STORAGE_KEY]: JSON.stringify(data.transactions),
+    [CATEGORIES_KEY]: JSON.stringify(data.categories),
+    [TAGS_KEY]: JSON.stringify(data.tags),
+    [SEEDED_KEY]: '1',
+  }
+  const previous = new Map()
+
+  try {
+    for (const key of Object.keys(next)) previous.set(key, localStorage.getItem(key))
+    for (const [key, value] of Object.entries(next)) localStorage.setItem(key, value)
+  } catch (error) {
+    // Jangan tinggalkan restore setengah jadi: pulihkan semua kunci lama.
+    for (const [key, value] of previous) {
+      try {
+        if (value === null) localStorage.removeItem(key)
+        else localStorage.setItem(key, value)
+      } catch {
+        // noop
+      }
+    }
+    throw error
+  }
 }

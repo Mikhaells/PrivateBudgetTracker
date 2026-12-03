@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'motion/react'
 import { CATEGORY_ICONS } from '../lib/constants'
 import { budgetByCategory } from '../lib/analytics'
 import { formatCurrency, monthLabel } from '../lib/format'
+import { buildSummaryText, shareText } from '../lib/share'
 import { CARD_CLS } from '../lib/ui'
 
 function currentMonth() {
@@ -67,8 +68,29 @@ function Row({ row, index }) {
   )
 }
 
-export default function BudgetPanel({ categories, transactions, onManage }) {
-  const month = useMemo(currentMonth, [])
+export default function BudgetPanel({ categories, transactions, onManage, onNotify }) {
+  const [month, setMonth] = useState(currentMonth)
+
+  // Tab yang dibiarkan terbuka melewati pergantian bulan harus ikut berganti.
+  useEffect(() => {
+    const sync = () => {
+      const next = currentMonth()
+      setMonth((prev) => (prev === next ? prev : next))
+    }
+    sync()
+    const timer = setInterval(sync, 60000)
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') sync()
+    }
+    window.addEventListener('focus', sync)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', sync)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+
   const rows = useMemo(
     () => budgetByCategory(transactions, categories, month),
     [transactions, categories, month]
@@ -77,6 +99,16 @@ export default function BudgetPanel({ categories, transactions, onManage }) {
   const totalBudget = rows.reduce((acc, r) => acc + r.budget, 0)
   const totalSpent = rows.reduce((acc, r) => acc + r.spent, 0)
   const totalOver = totalBudget - totalSpent < 0
+
+  const handleShare = async () => {
+    try {
+      const result = await shareText(buildSummaryText({ month, transactions, rows }))
+      if (result === 'shared') onNotify?.('Ringkasan berhasil dibagikan')
+      else if (result === 'copied') onNotify?.('Ringkasan disalin — tempel di WhatsApp atau Telegram')
+    } catch (error) {
+      onNotify?.(error?.message || 'Gagal membagikan ringkasan.', 'danger')
+    }
+  }
 
   return (
     <div className={`${CARD_CLS} p-5`}>
@@ -92,16 +124,31 @@ export default function BudgetPanel({ categories, transactions, onManage }) {
             {monthLabel(month)}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onManage}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary/5 px-2.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-line transition hover:bg-primary/10"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m-7-7h14" />
-          </svg>
-          Kelola Kategori
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleShare}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary/5 px-2.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-line transition hover:bg-primary/10"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <path strokeLinecap="round" d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
+            </svg>
+            Bagikan
+          </button>
+          <button
+            type="button"
+            onClick={onManage}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary/5 px-2.5 py-1.5 text-xs font-semibold text-primary ring-1 ring-line transition hover:bg-primary/10"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 5v14m-7-7h14" />
+            </svg>
+            Kelola Kategori
+          </button>
+        </div>
       </div>
 
       {rows.length ? (

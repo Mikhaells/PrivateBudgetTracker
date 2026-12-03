@@ -57,6 +57,9 @@ export function useDriveBackup({ data, onRestore, notify }) {
   const uploadNow = useCallback(async ({ silent = false } = {}) => {
     const state = loadDriveState() || {}
     const payload = buildBackup(dataRef.current)
+    // Catat sidik payload yang benar-benar diunggah, bukan data saat ini:
+    // data bisa berubah selama request berjalan.
+    const uploadedFingerprint = fingerprint(payload.data)
 
     let meta
     try {
@@ -78,7 +81,7 @@ export function useDriveBackup({ data, onRestore, notify }) {
       lastSync: syncedAt,
       autoSync: true,
     })
-    lastUploadedRef.current = fingerprint(dataRef.current)
+    lastUploadedRef.current = uploadedFingerprint
     setRemote({ id: meta.id, name: meta.name, modifiedTime: meta.modifiedTime || syncedAt })
     setLastSync(syncedAt)
     setAutoSync(true)
@@ -187,10 +190,10 @@ export function useDriveBackup({ data, onRestore, notify }) {
       setError(null)
       try {
         const text = await downloadBackupFile(file.id)
-        const parsed = parseBackupText(text, { sourceName: file.name || 'Google Drive' })
+        const parsed = parseBackupText(text)
         if (!parsed.ok) throw new Error(parsed.error)
 
-        await onRestoreRef.current?.(parsed)
+        const restoredData = await onRestoreRef.current?.(parsed)
 
         const syncedAt = file.modifiedTime || new Date().toISOString()
         saveDriveState({
@@ -199,7 +202,7 @@ export function useDriveBackup({ data, onRestore, notify }) {
           lastSync: syncedAt,
           autoSync: true,
         })
-        lastUploadedRef.current = fingerprint(parsed.backup.data)
+        lastUploadedRef.current = fingerprint(restoredData || parsed.backup.data)
         setRemote(file)
         setLastSync(syncedAt)
         setAutoSync(true)
@@ -216,6 +219,16 @@ export function useDriveBackup({ data, onRestore, notify }) {
     },
     []
   )
+
+  // Hentikan auto-sync tanpa memutus Drive. Dipakai saat restore diurungkan:
+  // file Drive yang baru dipulihkan tidak boleh langsung ditimpa data lama.
+  const pauseAutoSync = useCallback(() => {
+    if (!remoteRef.current) return
+    const state = loadDriveState() || {}
+    saveDriveState({ ...state, autoSync: false })
+    setAutoSync(false)
+    setStatus('needs-choice')
+  }, [])
 
   const disconnect = useCallback(async ({ notify = true } = {}) => {
     setBusy(true)
@@ -260,6 +273,7 @@ export function useDriveBackup({ data, onRestore, notify }) {
     keepLocal,
     syncNow: keepLocal,
     restoreFromRemote,
+    pauseAutoSync,
     disconnect,
   }
 }

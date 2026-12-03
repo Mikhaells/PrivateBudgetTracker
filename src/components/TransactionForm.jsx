@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CATEGORY_ICONS, DEFAULT_CATEGORIES, TYPES, TYPE_LABELS } from '../lib/constants'
+import { CATEGORY_ICONS, DEFAULT_CATEGORIES, LIMITS, TYPES, TYPE_LABELS } from '../lib/constants'
 import { formatAmountInput, onlyDigits, todayISO } from '../lib/format'
 import { CARD_CLS, INPUT_CLS } from '../lib/ui'
 import TagInput from './TagInput'
@@ -262,6 +262,7 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
           value={form.note}
           onChange={(e) => set('note', e.target.value)}
           placeholder="Contoh: Belanja mingguan di pasar"
+          maxLength={LIMITS.note}
           className={INPUT_CLS}
         />
       </div>

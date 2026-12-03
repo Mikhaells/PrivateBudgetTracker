@@ -1,13 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import './lib/chartSetup'
-import { DEFAULT_CATEGORIES, SEEDED_KEY, TYPES } from './lib/constants'
+import {
+  CATEGORIES_KEY,
+  DEFAULT_CATEGORIES,
+  STORAGE_KEY,
+  TAGS_KEY,
+  TYPES,
+  categoryMeta,
+} from './lib/constants'
 import {
   clearAll,
   createSeedTransactions,
+  isSeeded,
   loadCategories,
   loadTags,
   loadTransactions,
+  markSeeded,
   saveCategories,
   saveTags,
   saveTransactions,
@@ -45,22 +54,23 @@ function normalizeCategories(cats) {
   }
 }
 
+function defaultCategories() {
+  return normalizeCategories(JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)))
+}
+
 export default function App() {
   const [transactions, setTransactions] = useState(() => {
     const existing = loadTransactions()
     if (existing.length) return existing
-    if (!localStorage.getItem(SEEDED_KEY)) {
-      const seed = createSeedTransactions()
-      saveTransactions(seed)
-      localStorage.setItem(SEEDED_KEY, '1')
-      return seed
-    }
-    return []
+    if (isSeeded()) return []
+    const seed = createSeedTransactions()
+    if (saveTransactions(seed)) markSeeded()
+    return seed
   })
   const [categories, setCategories] = useState(() => {
     const stored = loadCategories()
     if (stored) return normalizeCategories(stored)
-    const seed = normalizeCategories(JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)))
+    const seed = defaultCategories()
     saveCategories(seed)
     return seed
   })
@@ -73,6 +83,7 @@ export default function App() {
   const toastTimer = useRef(null)
   const toastId = useRef(0)
   const formRef = useRef(null)
+  const unsavedRef = useRef({ transactions: false, categories: false, tags: false })
 
   useEffect(() => {
     if (editing) {
@@ -82,28 +93,82 @@ export default function App() {
 
   useEffect(() => () => clearTimeout(toastTimer.current), [])
 
-  const showToast = (message, type = 'success', action = null) => {
+  const showToast = useCallback((message, type = 'success', action = null) => {
     clearTimeout(toastTimer.current)
     toastId.current += 1
     setToast({ id: toastId.current, message, type, action })
     toastTimer.current = setTimeout(() => setToast(null), action ? 6000 : 2600)
-  }
+  }, [])
 
-  const catLabel = (type, id) => categories[type]?.find((c) => c.id === id)?.label || id || '-'
-
-  useEffect(() => {
-    saveCategories(categories)
-  }, [categories])
+  const catLabel = (type, id) => categoryMeta(type, id, categories).label
 
   useEffect(() => {
-    saveTransactions(transactions)
+    const saved = saveCategories(categories)
+    unsavedRef.current.categories = !saved
+    if (!saved) {
+      showToast('Gagal menyimpan kategori ke browser. Penyimpanan mungkin penuh atau diblokir.', 'danger')
+    }
+  }, [categories, showToast])
+
+  useEffect(() => {
+    const saved = saveTransactions(transactions)
+    unsavedRef.current.transactions = !saved
+    if (!saved) {
+      showToast('Gagal menyimpan transaksi ke browser. Penyimpanan mungkin penuh atau diblokir.', 'danger')
+    }
     const known = allTags(transactions)
-    setTags((prev) => [...new Set([...prev, ...known])])
-  }, [transactions])
+    setTags((prev) => {
+      const merged = [...new Set([...prev, ...known])]
+      return merged.length === prev.length ? prev : merged
+    })
+  }, [transactions, showToast])
 
   useEffect(() => {
-    saveTags(tags)
-  }, [tags])
+    const saved = saveTags(tags)
+    unsavedRef.current.tags = !saved
+    if (!saved) {
+      showToast('Gagal menyimpan tag ke browser. Penyimpanan mungkin penuh atau diblokir.', 'danger')
+    }
+  }, [tags, showToast])
+
+  // Sinkronkan state dengan tab lain agar daftar lama tidak menimpa data baru.
+  // Data yang gagal ditulis ke LocalStorage tetap dipertahankan di memori.
+  const syncFromStorage = useCallback(() => {
+    const nextTransactions = loadTransactions()
+    const storedCategories = loadCategories()
+    const nextCategories = storedCategories ? normalizeCategories(storedCategories) : defaultCategories()
+    const nextTags = loadTags()
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+    const adopt = (key, prev, next) => (unsavedRef.current[key] || same(prev, next) ? prev : next)
+
+    setTransactions((prev) => adopt('transactions', prev, nextTransactions))
+    setCategories((prev) => adopt('categories', prev, nextCategories))
+    setTags((prev) => adopt('tags', prev, nextTags))
+  }, [])
+
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (
+        event.key === null ||
+        event.key === STORAGE_KEY ||
+        event.key === TAGS_KEY ||
+        event.key === CATEGORIES_KEY
+      ) {
+        syncFromStorage()
+      }
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncFromStorage()
+    }
+    window.addEventListener('storage', onStorage)
+    window.addEventListener('focus', syncFromStorage)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('focus', syncFromStorage)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [syncFromStorage])
 
   const filtered = useMemo(() => {
     const q = filters.search.trim().toLowerCase()
@@ -123,7 +188,6 @@ export default function App() {
   const summary = useMemo(() => summarize(filtered), [filtered])
   const doughnutData = useMemo(() => expenseByCategory(filtered, categories), [filtered, categories])
   const monthly = useMemo(() => monthlyComparison(filtered), [filtered])
-  const expenseBarData = useMemo(() => expenseByCategory(filtered, categories), [filtered, categories])
   const filterCategories = useMemo(() => {
     const map = new Map()
     for (const c of [...categories.expense, ...categories.income]) map.set(c.id, c)
@@ -188,8 +252,14 @@ export default function App() {
 
   const handleReset = () => {
     const hadDriveBackup = drive.status === 'connected' || drive.autoSync
-    clearAll()
+    if (!clearAll()) {
+      setConfirmReset(false)
+      showToast('Gagal menghapus data dari browser. Coba lagi atau periksa pengaturan penyimpanan.', 'danger')
+      return
+    }
+    markSeeded()
     setTransactions([])
+    setCategories(defaultCategories())
     setTags([])
     setEditing(null)
     setFilters(DEFAULT_FILTERS)
@@ -240,16 +310,23 @@ export default function App() {
       showToast(message, 'success', {
         label: 'Urungkan',
         onClick: () => {
+          drive.pauseAutoSync()
+          let stored = true
           try {
             writeBackupToStorage(previous)
           } catch {
-            // Abaikan: undo hanya jaring pengaman tambahan.
+            stored = false
           }
           setTransactions(previous.transactions)
           setCategories(previous.categories)
           setTags(previous.tags)
           setToast(null)
-          showToast(undoMessage)
+          showToast(
+            stored
+              ? undoMessage
+              : 'Restore dibatalkan, tetapi data lama gagal disimpan ke browser. Backup Google Drive tidak diubah.',
+            stored ? 'success' : 'danger'
+          )
         },
       })
     } else {
@@ -266,11 +343,14 @@ export default function App() {
         current: { transactions, categories, tags },
         incoming: parsed.backup.data,
       })
+      const warnings = parsed.warnings || []
+      const warningText = warnings.length ? ` ${warnings.join(' ')}` : ''
       const saved = applyRestoredData(restored, {
-        message: `Data dari Google Drive dipulihkan: ${restored.transactions.length} transaksi.`,
-        undoMessage: 'Restore dari Google Drive dibatalkan.',
+        message: `Data dari Google Drive dipulihkan: ${restored.transactions.length} transaksi.${warningText}`,
+        undoMessage: 'Restore dibatalkan. Backup di Google Drive tidak diubah.',
       })
       if (!saved) throw new Error('Gagal menulis data hasil restore ke browser.')
+      return restored
     },
   })
 
@@ -389,18 +469,20 @@ export default function App() {
                 style={{ transformPerspective: 1200 }}
                 className={`${CARD_CLS} p-5`}
               >
-                <div className="mb-4 flex items-center gap-2">
-                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18M7 15l4-4 3 3 5-6" />
-                    </svg>
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18M7 15l4-4 3 3 5-6" />
+                      </svg>
+                    </span>
+                    <h2 className="font-bold text-ink">Distribusi Pengeluaran</h2>
+                  </div>
+                  <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted">
+                    Sesuai filter aktif
                   </span>
-                  <h2 className="font-bold text-ink">Distribusi Pengeluaran</h2>
                 </div>
-                <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted">
-                  Sesuai filter aktif
-                </span>
-                {expenseBarData.length ? <ExpenseBar data={expenseBarData} /> : <ChartEmpty message="Tidak ada data." />}
+                {doughnutData.length ? <ExpenseBar data={doughnutData} /> : <ChartEmpty message="Tidak ada data." />}
               </motion.div>
               <motion.div
                 initial={{ opacity: 0, y: 28, rotateY: 12 }}
@@ -409,17 +491,19 @@ export default function App() {
                 style={{ transformPerspective: 1200 }}
                 className={`${CARD_CLS} p-5`}
               >
-                <div className="mb-4 flex items-center gap-2">
-                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18M7 12l4-4 3 3 5-6" />
-                    </svg>
+                <div className="mb-4 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-primary/10 text-primary">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18M7 12l4-4 3 3 5-6" />
+                      </svg>
+                    </span>
+                    <h2 className="font-bold text-ink">Pemasukan vs Pengeluaran</h2>
+                  </div>
+                  <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted">
+                    Sesuai filter aktif
                   </span>
-                  <h2 className="font-bold text-ink">Pemasukan vs Pengeluaran</h2>
                 </div>
-                <span className="rounded-full bg-surface-2 px-2.5 py-1 text-xs font-medium text-muted">
-                  Sesuai filter aktif
-                </span>
                 {monthly.labels.length ? <MonthlyBar labels={monthly.labels} income={monthly.income} expense={monthly.expense} /> : <ChartEmpty message="Tidak ada data." />}
               </motion.div>
             </div>
@@ -431,6 +515,7 @@ export default function App() {
           categories={categories}
           transactions={transactions}
           onManage={() => setShowCategories(true)}
+          onNotify={showToast}
         />
 
         {/* Filter + Daftar */}

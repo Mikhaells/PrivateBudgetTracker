@@ -3,6 +3,7 @@ import {
   CATEGORY_COLOR_CHOICES,
   CATEGORY_ICON_CHOICES,
   CATEGORY_ICONS,
+  LIMITS,
   TYPES,
   TYPE_LABELS,
 } from '../lib/constants'
@@ -127,10 +128,10 @@ export default function CategoryManager({ categories, onSave, onDelete, onClose 
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    const cleanLabel = label.trim()
+    const cleanLabel = label.trim().slice(0, LIMITS.label)
     if (!cleanLabel) return
 
-    let id = editing ? editing.id : slugify(cleanLabel)
+    let id = editing ? editing.id : slugify(cleanLabel) || 'kategori'
     if (!editing) {
       const ids = new Set(categories[type].map((c) => c.id))
       const base = id
@@ -250,6 +251,7 @@ export default function CategoryManager({ categories, onSave, onDelete, onClose 
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 placeholder="Contoh: Makanan & Minuman"
+                maxLength={LIMITS.label}
                 className={INPUT_CLS}
               />
             </div>

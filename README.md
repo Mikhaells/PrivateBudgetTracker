@@ -58,7 +58,7 @@ Tata letak responsif dengan kartu ringkasan dan grafik yang tetap terbaca di lay
 
 - Toggle **Pemasukan / Pengeluaran** dengan kategori yang menyesuaikan tipe.
 - Input jumlah dengan pemformatan ribuan otomatis (`Rp 1.250.000`) dan **kalkulator bawaan** untuk menghitung nilainya langsung di form.
-- Pilihan kategori berbasis ikon & warna, tanggal, catatan bebas, serta sistem **tag** dengan saran otomatis dari transaksi sebelumnya.
+- Pilihan kategori berbasis ikon & warna, tanggal, catatan (maksimal 500 karakter), serta sistem **tag** dengan saran otomatis dari transaksi sebelumnya (maksimal 25 tag, 40 karakter per tag).
 - Edit transaksi (form otomatis terisi dan halaman bergulir ke form) dan hapus dengan opsi **Urungkan** melalui toast notifikasi.
 - Data contoh (10 transaksi) diisi otomatis saat pertama kali dibuka agar grafik tidak kosong.
 
@@ -76,6 +76,7 @@ Tata letak responsif dengan kartu ringkasan dan grafik yang tetap terbaca di lay
 - Tetapkan **anggaran bulanan** per kategori pengeluaran melalui menu **Kategori**.
 - Panel anggaran menampilkan anggaran, terpakai, persentase pemakaian, serta status **Surplus / Minus** dengan indikator warna.
 - Total surplus/minus bulan berjalan ditampilkan di bagian atas panel.
+- Tombol **Bagikan** mengirim ringkasan bulan berjalan lewat share sheet bawaan (WhatsApp/Telegram); jika tidak tersedia, teks ringkasan disalin ke clipboard.
 
 ### Filter & pencarian
 
@@ -86,7 +87,7 @@ Tata letak responsif dengan kartu ringkasan dan grafik yang tetap terbaca di lay
 
 ### Ekspor & backup
 
-- **CSV** siap dibuka di Excel/Google Sheets (UTF-8 BOM, tanda kutip escaped).
+- **CSV** siap dibuka di Excel/Google Sheets (UTF-8 BOM, tanda kutip escaped, sel berpotensi formula diamankan).
 - **PDF** berisi judul laporan, ringkasan pemasukan/pengeluaran/saldo, dan tabel transaksi dengan penomoran halaman otomatis.
 - Keduanya mengekspor **data yang sedang terfilter**, bukan seluruh data.
 - **Google Drive** opsional: satu file backup JSON di `appDataFolder`, dibuat otomatis dan ditimpa 4 detik setelah perubahan (debounce).
@@ -110,7 +111,7 @@ Aplikasi ini adalah **SPA murni client-side**: tidak ada backend, database, atau
 | --- | --- | --- |
 | React | 19.2.8 | Library UI; komponen fungsional dan hooks (`useMemo`, `useEffect`, `useRef`) |
 | React DOM | 19.2.8 | Mount aplikasi dengan `createRoot` dan `StrictMode` |
-| Vite | 8.2.0 | Dev server dengan HMR serta bundler produksi |
+| Vite | 8.4.0 | Dev server dengan HMR serta bundler produksi |
 | @vitejs/plugin-react | 6.0.5 | Transform JSX dan Fast Refresh |
 
 ### Styling & tipografi
@@ -147,7 +148,7 @@ Aplikasi ini adalah **SPA murni client-side**: tidak ada backend, database, atau
 | Intl API | Format mata uang IDR, tanggal, dan label bulan `id-ID` tanpa library i18n tambahan |
 | Google Identity Services | OAuth token client dimuat on-demand dari `accounts.google.com/gsi/client` |
 | Google Drive REST API v3 | Cari, unduh, dan unggah `budget-tracker-backup.json` di `appDataFolder` (scope `drive.appdata`) |
-| Fetch API | Request ke Drive dengan retry sekali saat token kedaluwarsa (HTTP 401) |
+| Fetch API | Request ke Drive dengan timeout 30 detik dan retry sekali saat token kedaluwarsa (HTTP 401) |
 
 > Catatan: seluruh komponen antarmuka (form, tabel, dialog, grafik, kalkulator) dibangun sendiri memakai Tailwind CSS — tidak ada library komponen seperti MUI, shadcn, atau Bootstrap.
 
@@ -163,15 +164,21 @@ Aplikasi ini murni **client-side** (SPA). Tidak ada server atau database: semua 
 │   └── favicon.svg              # Ikon aplikasi (coin + aksen amber)
 ├── docs/
 │   └── screenshots/             # Tangkapan layar untuk dokumentasi
+├── test/
+│   ├── backup.test.js           # Uji round-trip dan validasi backup
+│   ├── analytics.test.js        # Uji ringkasan, anggaran, dan data bulanan
+│   ├── share.test.js            # Uji teks ringkasan untuk dibagikan
+│   └── store.test.js            # Uji normalisasi data LocalStorage
 └── src/
     ├── main.jsx                 # Entry point React
     ├── App.jsx                  # State global, filter, aksi CRUD, komposisi UI
     ├── index.css                # Token Tailwind + gaya dasar
     ├── lib/
-    │   ├── constants.js         # Kategori bawaan, ikon SVG, warna, preset filter
-    │   ├── store.js             # CRUD LocalStorage + data contoh
+    │   ├── constants.js         # Kategori bawaan, ikon/warna, batas input, preset filter
+    │   ├── store.js             # Muat/simpan LocalStorage, validasi, + data contoh
     │   ├── analytics.js         # Agregasi saldo, kategori, anggaran, per bulan
-    │   ├── format.js            # Format IDR, tanggal id-ID, slug, parser angka
+    │   ├── share.js             # Teks ringkasan + share sheet/clipboard
+    │   ├── format.js            # Format IDR, tanggal lokal id-ID, slug, parser angka
     │   ├── export.js            # Generator CSV & PDF (jsPDF)
     │   ├── backup.js            # Build/parse/validasi payload backup
     │   ├── drive.js             # Google Drive API (appDataFolder, OAuth token)
@@ -227,7 +234,7 @@ Bentuk satu transaksi:
 }
 ```
 
-> **Catatan:** tombol **Reset** menghapus transaksi dan tag dari browser, tetapi tidak mengembalikan data contoh. Jika Drive sedang terhubung, koneksinya diputuskan agar backup di Drive tidak ikut tertimpa data kosong.
+> **Catatan:** tombol **Reset** menghapus transaksi dan tag, lalu mengembalikan kategori dan anggaran ke daftar bawaan; data contoh tidak dibuat ulang. Jika Drive sedang terhubung, koneksinya diputuskan agar backup di Drive tidak ikut tertimpa data kosong.
 
 ---
 
@@ -238,7 +245,7 @@ Bentuk satu transaksi:
 - **Lokalisasi:** seluruh angka dan tanggal memakai `Intl.NumberFormat`/`Intl.DateTimeFormat` dengan locale `id-ID`. Nilai input disimpan sebagai angka mentah, sementara tampilan ribuan diformat terpisah dengan posisi kursor yang tetap stabil saat mengetik.
 - **Grafik:** hanya modul Chart.js yang dipakai yang diregistrasi (`ArcElement`, `BarElement`, `CategoryScale`, `LinearScale`, `Legend`, `Tooltip`), dengan font dan warna default yang mengikuti token UI.
 - **Performa:** `jsPDF` diimpor secara dinamis ketika tombol PDF ditekan, riwayat dibatasi 25 baris per halaman, dan backup Drive di-debounce 4 detik dengan perbandingan *fingerprint* data agar tidak mengunggah tanpa perubahan.
-- **Ketahanan error:** parser LocalStorage punya fallback bila JSON rusak; state Drive ditulis dengan `try/catch`; request Drive mencoba ulang sekali bila token kedaluwarsa; file backup dibuat ulang bila dihapus dalam Drive (HTTP 404).
+- **Ketahanan error:** data LocalStorage divalidasi dan dinormalisasi saat dimuat (termasuk `tags` yang selalu array); tulisan LocalStorage yang gagal memunculkan toast; restore di-rollback jika ada kunci yang gagal disimpan; parser backup melaporkan data yang dilewati atau dipotong. Request Drive dibatasi 30 detik, mencoba ulang sekali bila token kedaluwarsa, dan membuat ulang file bila dihapus (HTTP 404).
 - **Aksesibilitas:** label dan atribut `aria-*` pada kontrol, `role="radiogroup"` untuk pilihan kategori, `aria-pressed` pada preset filter, *focus trap* dan tombol `Esc` pada dialog, `aria-live` untuk toast, serta dukungan `prefers-reduced-motion`.
 - **Keamanan token:** `drive.js` menyimpan access token di variabel memori (bukan LocalStorage), memberi batas waktu koneksi 2 menit, dan menerjemahkan error OAuth menjadi pesan yang mudah dipahami.
 
@@ -290,17 +297,19 @@ npm run dev      # http://localhost:5173
 | `npm run build` | Membuat build produksi ke folder `dist/` |
 | `npm run preview` | Melihat hasil build produksi secara lokal |
 | `npm run lint` | Menjalankan oxlint untuk pemeriksaan statis |
+| `npm test` | Menjalankan tes Node Test Runner (`node --test`) |
 | `npm run deploy` | Build lalu publish `dist/` ke branch `gh-pages` |
 
 ### Alur kerja pengembangan
 
 ```bash
 npm run lint     # oxlint — jalankan sebelum commit
+npm test         # tes backup, analitik, dan perhitungan anggaran
 npm run build    # pastikan build produksi berhasil
 npm run preview  # uji hasil build secara lokal
 ```
 
-Belum ada framework pengujian otomatis di repository ini; verifikasi saat ini mengandalkan lint, build, dan uji manual di browser (desktop + mobile). Aplikasi ditulis dalam JavaScript/JSX; paket `@types/react` hanya dipakai sebagai bantuan intelisense editor.
+Tes otomatis memakai **Node Test Runner** bawaan (`node --test`) tanpa dependensi tambahan. Cakupannya ada di `test/backup.test.js` (round-trip, validasi, dan rollback restore), `test/analytics.test.js` (ringkasan, anggaran, dan data bulanan), serta `test/store.test.js` (normalisasi data LocalStorage lama/rusak). Uji manual di browser (desktop + mobile) tetap disarankan untuk alur UI dan OAuth Drive. Aplikasi ditulis dalam JavaScript/JSX; paket `@types/react` hanya dipakai sebagai bantuan intelisense editor.
 
 ---
 
@@ -367,7 +376,7 @@ Backup memakai scope **`drive.appdata`** dan menyimpan **satu file** bernama `bu
 | Format | Isi | Catatan |
 | --- | --- | --- |
 | **CSV** | Kolom `Tanggal, Tipe, Kategori, Catatan, Tag, Jumlah` | UTF-8 BOM agar karakter Indonesia terbaca di Excel; nama file `transaksi-YYYY-MM-DD.csv` |
-| **PDF** | Judul laporan, tanggal pembuatan, jumlah transaksi, kartu ringkasan pemasukan/pengeluaran/saldo, serta tabel transaksi | Header tabel diulang di setiap halaman; nama file `laporan-keuangan-YYYY-MM-DD.pdf` |
+| **PDF** | Judul laporan, tanggal pembuatan, jumlah transaksi, kartu ringkasan pemasukan/pengeluaran/saldo, serta tabel transaksi | Header tabel diulang di setiap halaman, footer bernomor halaman, dan sel panjang dipotong agar tidak menimpa kolom lain; nama file `laporan-keuangan-YYYY-MM-DD.pdf` |
 
 Keduanya memakai hasil filter terakhir. Jadi, untuk laporan bulanan, terapkan preset **Bulan Ini** terlebih dahulu sebelum mengekspor. Tombol ekspor otomatis dinonaktifkan bila tidak ada transaksi yang cocok dengan filter.
 
@@ -399,7 +408,7 @@ Konfigurasi `base: './'` di `vite.config.js` membuat path aset relatif, sehingga
 - Backup Drive berupa JSON plaintext dan access token OAuth hanya berlaku ±1 jam, sehingga perlu koneksi ulang setelah sesi Google berakhir.
 - PDF memakai font bawaan Helvetica dari jsPDF (bukan IBM Plex Sans) agar tetap portabel; kolom `Jumlah` pada CSV ditulis sebagai angka mentah tanpa simbol `Rp`.
 - Filter tanggal bersifat inklusif di kedua ujung rentang (`from` ≤ tanggal ≤ `to`) dan membandingkan string ISO `YYYY-MM-DD`.
-- Saat ini tombol **Reset** hanya menghapus transaksi dan tag. Kategori serta anggaran buatan tetap tersimpan, meski teks dialog konfirmasi menyebut kategori ikut terhapus.
+- Tombol **Reset** menghapus transaksi dan tag, lalu mengembalikan kategori serta anggaran ke daftar bawaan.
 - Data contoh hanya dibuat sekali (ditandai `budget-tracker.seeded.v1`), sehingga setelah Reset daftar akan tetap kosong sampai transaksi baru ditambahkan atau data dipulihkan.
 
 ---

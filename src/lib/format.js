@@ -27,16 +27,26 @@ export function formatNumber(value) {
   return new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(value || 0)
 }
 
-export function formatDate(dateStr, withTime = false) {
-  if (!dateStr) return '-'
+export function isValidISODate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  )
+}
+
+export function formatDate(dateStr) {
+  if (!isValidISODate(dateStr)) return '-'
   const [y, m, d] = dateStr.split('-').map(Number)
   const date = new Date(y, m - 1, d)
-  const formatted = new Intl.DateTimeFormat('id-ID', {
+  return new Intl.DateTimeFormat('id-ID', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
   }).format(date)
-  return withTime ? `${formatted}` : formatted
 }
 
 export function todayISO() {
@@ -56,10 +66,13 @@ export function daysAgoISO(n) {
 }
 
 export function monthKey(dateStr) {
-  return dateStr ? dateStr.slice(0, 7) : ''
+  return isValidISODate(dateStr) ? dateStr.slice(0, 7) : ''
 }
 
 export function monthLabel(key) {
-  const [y, m] = key.split('-').map(Number)
+  const match = /^(\d{4})-(\d{2})$/.exec(String(key || ''))
+  if (!match) return String(key || '-')
+  const [y, m] = [Number(match[1]), Number(match[2])]
+  if (m < 1 || m > 12) return String(key)
   return new Intl.DateTimeFormat('id-ID', { month: 'short', year: 'numeric' }).format(new Date(y, m - 1, 1))
 }
