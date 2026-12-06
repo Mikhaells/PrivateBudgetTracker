@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { buildBackup, dataHash, parseBackupText } from './backup'
-import { createUploadQueue } from './uploadQueue'
+import { buildBackup, dataHash, parseBackupText } from './backup.js'
+import { createUploadQueue } from './uploadQueue.js'
+import { remoteChangedSinceSync } from './driveSync.js'
 import {
   clearDriveState,
   downloadBackupFile,
@@ -14,6 +15,7 @@ import {
 } from './drive'
 
 const AUTO_SYNC_DELAY = 4000
+const AUTO_RETRY_DELAY = 30000
 
 export function useDriveBackup({ data, onRestore, notify }) {
   const configured = isDriveConfigured()
@@ -53,7 +55,7 @@ export function useDriveBackup({ data, onRestore, notify }) {
     remoteRef.current = remote
   }, [remote])
 
-  const uploadNow = useCallback(({ silent = false } = {}) => {
+  const uploadNow = useCallback(({ silent = false, force = false } = {}) => {
     const generation = connectionRef.current
     return enqueueUploadRef.current(async () => {
       if (generation !== connectionRef.current) return null
@@ -64,6 +66,28 @@ export function useDriveBackup({ data, onRestore, notify }) {
         // Catat hash payload yang benar-benar diunggah, bukan data saat ini:
         // data bisa berubah selama request berjalan.
         const uploadedHash = dataHash(payload.data)
+
+        // Cek dulu apakah file di Drive berubah sejak sync terakhir (mis. device lain).
+        // shortcut: pakai modifiedTime (bukan merge konten), konflik besar diarahkan ke pilihan manual.
+        if (!force && state.fileId) {
+          const latest = await findBackupFile()
+          if (generation !== connectionRef.current) return null
+          if (
+            remoteChangedSinceSync({
+              remoteModifiedTime: latest?.modifiedTime,
+              knownModifiedTime: state.remoteModifiedTime,
+              remoteFileId: latest?.id,
+              knownFileId: state.fileId,
+            })
+          ) {
+            saveDriveState({ ...state, fileId: latest.id, remoteModifiedTime: latest.modifiedTime, autoSync: false })
+            setRemote({ id: latest.id, name: latest.name, modifiedTime: latest.modifiedTime })
+            setAutoSync(false)
+            setStatus('needs-choice')
+            setError('Ada perubahan lebih baru di Google Drive. Pilih data yang akan dipakai.')
+            return null
+          }
+        }
 
         let meta
         try {
@@ -151,11 +175,13 @@ export function useDriveBackup({ data, onRestore, notify }) {
 
         const remoteTime = Date.parse(file.modifiedTime || '') || 0
         const localSyncTime = Date.parse(state.lastSync || '') || 0
+        const localChanged = Boolean(state.dataHash) && dataHash(dataRef.current) !== state.dataHash
         if (remoteTime > localSyncTime + 1000) {
           // Drive berubah sejak sync terakhir (kemungkinan dari device lain).
           saveDriveState({ ...state, fileId: file.id, remoteModifiedTime: file.modifiedTime, autoSync: false })
           setAutoSync(false)
           setStatus('needs-choice')
+          if (localChanged) setError('Ada perubahan lokal dan perubahan baru di Google Drive. Pilih data yang akan dipakai.')
         } else {
           setAutoSync(true)
           setStatus('connected')
@@ -165,6 +191,7 @@ export function useDriveBackup({ data, onRestore, notify }) {
         if (generation !== connectionRef.current) return false
         setError(connectError.message)
         setStatus(silent ? 'idle' : 'error')
+        if (silent) notifyRef.current?.(`Backup Google Drive belum tersambung: ${connectError.message}`, 'danger')
         return false
       } finally {
         if (generation === connectionRef.current) setBusy(false)
@@ -182,12 +209,28 @@ export function useDriveBackup({ data, onRestore, notify }) {
     connect({ silent: true })
   }, [configured, connect])
 
+  const syncNow = useCallback(async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      const uploaded = await uploadNow()
+      if (uploaded === null && status === 'needs-choice') return false
+      return Boolean(uploaded)
+    } catch (uploadError) {
+      setError(uploadError.message)
+      setStatus('error')
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }, [uploadNow, status])
+
   const keepLocal = useCallback(async () => {
     setBusy(true)
     setError(null)
     try {
-      await uploadNow()
-      return true
+      const uploaded = await uploadNow({ force: true })
+      return Boolean(uploaded)
     } catch (uploadError) {
       setError(uploadError.message)
       setStatus('error')
@@ -268,16 +311,18 @@ export function useDriveBackup({ data, onRestore, notify }) {
     if (notify) notifyRef.current?.('Google Drive diputuskan. Backup otomatis dimatikan.')
   }, [configured])
 
-  // Sinkron otomatis: unggah 4 detik setelah data berubah.
+  // Sinkron otomatis: unggah 4 detik setelah data berubah; coba lagi 30 detik setelah gagal.
   useEffect(() => {
-    if (!autoSync || status !== 'connected') return undefined
-    if (dataHash(data) === lastUploadedRef.current) return undefined
+    if (!autoSync || !['connected', 'error'].includes(status)) return undefined
+    const changed = dataHash(data) !== lastUploadedRef.current
+    if (status === 'connected' && !changed) return undefined
+    if (status === 'error' && !changed) return undefined
 
     const generation = connectionRef.current
+    const delay = status === 'error' ? AUTO_RETRY_DELAY : AUTO_SYNC_DELAY
     const timer = setTimeout(() => {
       // Timer lama tidak boleh berjalan setelah disconnect/reconnect.
       if (generation !== connectionRef.current) return
-      // Sync manual bisa saja sudah mengunggah data yang sama lebih dulu.
       if (dataHash(data) === lastUploadedRef.current) return
       uploadNow({ silent: true }).catch((syncError) => {
         if (generation !== connectionRef.current) return
@@ -285,7 +330,7 @@ export function useDriveBackup({ data, onRestore, notify }) {
         setStatus('error')
         notifyRef.current?.(`Backup otomatis gagal: ${syncError.message}`, 'danger')
       })
-    }, AUTO_SYNC_DELAY)
+    }, delay)
 
     return () => clearTimeout(timer)
   }, [autoSync, status, data, uploadNow])
@@ -300,7 +345,7 @@ export function useDriveBackup({ data, onRestore, notify }) {
     autoSync,
     connect,
     keepLocal,
-    syncNow: keepLocal,
+    syncNow,
     restoreFromRemote,
     pauseAutoSync,
     disconnect,

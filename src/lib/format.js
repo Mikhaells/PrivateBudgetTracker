@@ -6,11 +6,22 @@ export function formatCurrency(value) {
   }).format(value || 0)
 }
 
+export const MAX_AMOUNT_DIGITS = 12
+
 export const onlyDigits = (s) => s.replace(/\D/g, '')
 
 export function formatAmountInput(s) {
-  const digits = onlyDigits(s).replace(/^0+(?=\d)/, '')
+  const digits = onlyDigits(s).replace(/^0+(?=\d)/, '').slice(0, MAX_AMOUNT_DIGITS)
   return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : ''
+}
+
+export function amountFromInput(s) {
+  const digits = onlyDigits(s).replace(/^0+(?=\d)/, '')
+  if (!digits) return 0
+  // shortcut: batasi 12 digit agar Number tetap presisi integer dan aman dipakai.
+  if (digits.length > MAX_AMOUNT_DIGITS) return NaN
+  const n = Number(digits)
+  return Number.isFinite(n) && n > 0 ? n : 0
 }
 
 export function slugify(s) {

@@ -134,6 +134,22 @@ test('applyBackup memakai kategori lama bila backup tidak membawanya', () => {
   assert.equal(applied.categories, current.categories)
 })
 
+test('parseBackupText mempertahankan kategori kosong bila field kategori ada', () => {
+  const built = buildBackup({ transactions: [], categories: { expense: [], income: [] }, tags: [] })
+  const parsed = parseBackupText(JSON.stringify(built))
+  assert.equal(parsed.ok, true)
+  assert.deepEqual(parsed.backup.data.categories, { expense: [], income: [] })
+})
+
+test('applyBackup memakai kategori kosong dari backup, bukan kategori lama', () => {
+  const current = { transactions: [], categories: sampleData.categories, tags: [] }
+  const applied = applyBackup({
+    current,
+    incoming: { transactions: [], categories: { expense: [], income: [] }, tags: [] },
+  })
+  assert.deepEqual(applied.categories, { expense: [], income: [] })
+})
+
 test('writeBackupToStorage memulihkan semua kunci jika satu tulisan gagal', () => {
   const values = new Map([
     [STORAGE_KEY, JSON.stringify([{ id: 'lama' }])],

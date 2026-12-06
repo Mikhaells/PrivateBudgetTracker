@@ -27,21 +27,21 @@ export const LIMITS = {
 // sehingga pengguna bisa menambah/mengedit/menghapus kategori dan anggarannya.
 export const DEFAULT_CATEGORIES = {
   expense: [
-    { id: 'makanan', label: 'Makanan & Minuman', color: '#dc2626', type: TYPES.EXPENSE },
-    { id: 'transportasi', label: 'Transportasi', color: '#d97706', type: TYPES.EXPENSE },
-    { id: 'belanja', label: 'Belanja', color: '#7c2d12', type: TYPES.EXPENSE },
-    { id: 'tagihan', label: 'Tagihan & Utilitas', color: '#0f766e', type: TYPES.EXPENSE },
-    { id: 'hiburan', label: 'Hiburan', color: '#9f1239', type: TYPES.EXPENSE },
-    { id: 'kesehatan', label: 'Kesehatan', color: '#059669', type: TYPES.EXPENSE },
-    { id: 'pendidikan', label: 'Pendidikan', color: '#4d7c0f', type: TYPES.EXPENSE },
-    { id: 'lainnya', label: 'Lainnya', color: '#78716c', type: TYPES.EXPENSE },
+    { id: 'makanan', label: 'Makanan & Minuman', color: '#a63a2b', type: TYPES.EXPENSE },
+    { id: 'transportasi', label: 'Transportasi', color: '#9a6b12', type: TYPES.EXPENSE },
+    { id: 'belanja', label: 'Belanja', color: '#8a5a2b', type: TYPES.EXPENSE },
+    { id: 'tagihan', label: 'Tagihan & Utilitas', color: '#2f6f6a', type: TYPES.EXPENSE },
+    { id: 'hiburan', label: 'Hiburan', color: '#8a3a55', type: TYPES.EXPENSE },
+    { id: 'kesehatan', label: 'Kesehatan', color: '#2f7a4f', type: TYPES.EXPENSE },
+    { id: 'pendidikan', label: 'Pendidikan', color: '#5f6f1f', type: TYPES.EXPENSE },
+    { id: 'lainnya', label: 'Lainnya', color: '#5c6d63', type: TYPES.EXPENSE },
   ],
   income: [
-    { id: 'gaji', label: 'Gaji', color: '#059669', type: TYPES.INCOME },
-    { id: 'bonus', label: 'Bonus', color: '#047857', type: TYPES.INCOME },
-    { id: 'freelance', label: 'Freelance', color: '#0f766e', type: TYPES.INCOME },
-    { id: 'investasi', label: 'Investasi', color: '#4d7c0f', type: TYPES.INCOME },
-    { id: 'lainnya', label: 'Lainnya', color: '#78716c', type: TYPES.INCOME },
+    { id: 'gaji', label: 'Gaji', color: '#2f6f5a', type: TYPES.INCOME },
+    { id: 'bonus', label: 'Bonus', color: '#3f7a3a', type: TYPES.INCOME },
+    { id: 'freelance', label: 'Freelance', color: '#2f6f6a', type: TYPES.INCOME },
+    { id: 'investasi', label: 'Investasi', color: '#6b6a1f', type: TYPES.INCOME },
+    { id: 'lainnya', label: 'Lainnya', color: '#5c6d63', type: TYPES.INCOME },
   ],
 }
 
@@ -69,13 +69,13 @@ export const PRESET_RANGES = [
 ]
 
 export const CHART_COLORS = [
-  '#dc2626', '#d97706', '#059669', '#1f2937', '#7c2d12',
-  '#0f766e', '#a16207', '#4d7c0f', '#9f1239', '#78716c',
+  '#a63a2b', '#9a6b12', '#2f6f6a', '#8a3a55', '#2f7a4f',
+  '#8a5a2b', '#5f6f1f', '#3f7a3a', '#6b6a1f', '#5c6d63',
 ]
 
 // Satu-satunya tempat mencari label, warna, dan ikon kategori, supaya
 // fallback-nya konsisten di grafik, daftar transaksi, dan ekspor.
-export function categoryMeta(type, id, categories, fallbackColor = '#78716c') {
+export function categoryMeta(type, id, categories, fallbackColor = '#5c6d63') {
   const defs = categories?.[type]
   const def = Array.isArray(defs) ? defs.find((c) => c.id === id) : null
   if (!def) return { id, label: id || '-', color: fallbackColor, icon: 'lainnya' }

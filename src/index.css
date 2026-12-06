@@ -1,24 +1,29 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Courier Prime", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  /* ==== Palet referensi ==== */
-  --color-cream: #faf7f0; /* Background */
-  --color-surface: #ffffff; /* Surface / kartu */
-  --color-surface-2: #f4efe5; /* Surface sekunder (input, track) */
-  --color-line: #e6ddcd; /* Garis/border turunan */
-  --color-primary: #1f2937; /* Primary — Charcoal */
-  --color-primary-strong: #111827;
-  --color-primary-soft: #374151;
-  --color-accent: #d97706; /* Accent — Amber/Gold */
-  --color-accent-strong: #b45309;
-  --color-income: #059669; /* Income — Green */
-  --color-income-strong: #047857;
-  --color-expense: #dc2626; /* Expense — Red */
-  --color-expense-strong: #b91c1c;
-  --color-ink: #111827; /* Text */
-  --color-muted: #78716c; /* Muted (turunan hangat, selaras cream) */
+  /* ==== Buku Tabungan — passbook palette ==== */
+  --color-paper: #e9efe7; /* Security-paper ground */
+  --color-sheet: #f8faf5; /* Ledger sheet */
+  --color-sheet-2: #eef3ea; /* Inset fields, tracks */
+  --color-rule: #c3cec4; /* Hairline rules */
+  --color-rule-strong: #a3b3a7;
+
+  --color-ink: #15231d; /* Text */
+  --color-ink-2: #3c4d45; /* Secondary text */
+  --color-muted: #5c6d63; /* Muted text */
+
+  --color-cover: #0e3b31; /* Passbook cover / shell */
+  --color-cover-2: #0a2b24;
+  --color-cover-soft: #1c5045;
+
+  --color-credit: #0f6b50; /* Income / surplus */
+  --color-credit-2: #0b543f;
+  --color-stamp: #b3261e; /* Expense / deficit / stamp */
+  --color-stamp-2: #8f1d17;
+  --color-warn: #9a6208; /* Budget nearing its limit */
 }
 
 html {
@@ -28,44 +33,53 @@ html {
 }
 
 body {
-  background-color: var(--color-cream);
-  color: var(--color-ink);
+  min-height: 100dvh;
+  background-color: var(--color-paper);
   background-image:
-    radial-gradient(60rem 30rem at 110% -10%, rgb(217 119 6 / 0.07), transparent 60%),
-    radial-gradient(50rem 26rem at -10% 0%, rgb(5 150 105 / 0.05), transparent 60%);
-  background-attachment: fixed;
+    radial-gradient(circle at 16% 8%, rgb(255 255 255 / 0.4), transparent 52%),
+    radial-gradient(circle at 86% 92%, rgb(14 59 49 / 0.05), transparent 58%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23g)' opacity='0.05'/%3E%3C/svg%3E");
+  background-size: cover, cover, 180px 180px;
+  color: var(--color-ink);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  min-height: 100dvh;
   overscroll-behavior-y: none;
+  font-variant-numeric: tabular-nums;
 }
 
 #root {
   min-height: 100dvh;
 }
 
+/* Browser surfaces belong to the design system too. */
 ::selection {
-  background: rgb(217 119 6 / 0.22);
-  color: #111827;
+  background: var(--color-cover);
+  color: var(--color-paper);
+}
+
+input,
+textarea {
+  caret-color: var(--color-stamp);
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d8cebd;
+  background: var(--color-rule-strong);
+  border: 2px solid var(--color-paper);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #b9ac97;
+  background: var(--color-muted);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-primary);
+  outline: 2px solid var(--color-cover);
   outline-offset: 2px;
 }
 
@@ -82,13 +96,44 @@ body {
   }
 }
 
-@keyframes count-up {
+/* One authored moment: a posted row lands like a rubber stamp. */
+@keyframes stamp-in {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: rotate(-16deg) scale(1.5);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
+@keyframes rail-print {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* A torn ledger edge, drawn with the paper showing through. */
+.torn-edge {
+  height: 9px;
+  background-image: radial-gradient(circle at 6px 0, transparent 5px, var(--color-sheet) 5.5px);
+  background-size: 12px 9px;
+  background-repeat: repeat-x;
 }

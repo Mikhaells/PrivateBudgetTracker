@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
 import { PRESET_RANGES, TYPES, TYPE_LABELS } from '../lib/constants'
 import { daysAgoISO, startOfMonthISO } from '../lib/format'
-import { CARD_CLS, INPUT_CLS } from '../lib/ui'
+import { EYEBROW, INPUT_CLS, PANEL } from '../lib/ui'
+
+const label = 'mb-1 block font-mono text-[11px] uppercase tracking-[0.12em] text-muted'
 
 export default function FilterBar({ filters, onChange, categories }) {
   const set = (key, value) => onChange({ ...filters, [key]: value })
@@ -32,110 +34,138 @@ export default function FilterBar({ filters, onChange, categories }) {
     onChange({ type: 'all', category: 'all', from: '', to: '', search: '', preset: 'all' })
 
   return (
-    <div className={`${CARD_CLS} p-5`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-primary">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" />
-            </svg>
-            Filter
-          </span>
-          {PRESET_RANGES.map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => applyPreset(r.id)}
-              aria-pressed={activePreset === r.id}
-              className={`cursor-pointer rounded-full px-3.5 py-2 text-xs font-semibold transition ${
-                activePreset === r.id
-                  ? 'bg-primary text-white shadow-sm'
-                  : 'bg-surface-2 text-ink/70 hover:bg-line/60'
-              }`}
-            >
-              {r.label}
-            </button>
-          ))}
+    <section className={PANEL}>
+      <div className="flex items-center justify-between gap-3 border-b border-rule bg-sheet-2 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 text-cover">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M7 12h10m-7 6h4" />
+          </svg>
+          <span className={EYEBROW}>Saring buku</span>
         </div>
         {hasFilter && (
           <button
             type="button"
             onClick={clearAll}
-            className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-muted transition hover:bg-surface-2 hover:text-ink"
+            className="inline-flex cursor-pointer items-center gap-1 px-1 py-0.5 font-mono text-[11px] uppercase tracking-[0.1em] text-muted transition hover:text-stamp"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
             </svg>
-            Bersihkan filter
+            Bersihkan
           </button>
         )}
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div>
-          <label htmlFor="filter-type" className="mb-1 block text-xs font-medium text-muted">Tipe</label>
-          <select
-            id="filter-type"
-            value={filters.type}
-            onChange={(e) => set('type', e.target.value)}
-            className={`${INPUT_CLS} cursor-pointer`}
-          >
-            <option value="all">Semua</option>
-            <option value={TYPES.INCOME}>{TYPE_LABELS[TYPES.INCOME]}</option>
-            <option value={TYPES.EXPENSE}>{TYPE_LABELS[TYPES.EXPENSE]}</option>
-          </select>
+      <div className="p-3">
+        <div className="flex flex-wrap gap-1">
+          {PRESET_RANGES.map((r) => {
+            const active = activePreset === r.id
+            return (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => applyPreset(r.id)}
+                aria-pressed={active}
+                className={`cursor-pointer border px-2.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.1em] transition ${
+                  active
+                    ? 'border-cover bg-cover text-paper'
+                    : 'border-rule bg-sheet text-ink-2 hover:border-cover hover:text-cover'
+                }`}
+              >
+                {r.label}
+              </button>
+            )
+          })}
         </div>
 
-        <div>
-          <label htmlFor="filter-category" className="mb-1 block text-xs font-medium text-muted">Kategori</label>
-          <select
-            id="filter-category"
-            value={filters.category}
-            onChange={(e) => set('category', e.target.value)}
-            className={`${INPUT_CLS} cursor-pointer`}
-          >
-            <option value="all">Semua Kategori</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+        <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div>
+            <label htmlFor="filter-type" className={label}>
+              Tipe
+            </label>
+            <select
+              id="filter-type"
+              value={filters.type}
+              onChange={(e) => set('type', e.target.value)}
+              className={`${INPUT_CLS} cursor-pointer`}
+            >
+              <option value="all">Semua</option>
+              <option value={TYPES.INCOME}>{TYPE_LABELS[TYPES.INCOME]}</option>
+              <option value={TYPES.EXPENSE}>{TYPE_LABELS[TYPES.EXPENSE]}</option>
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="filter-category" className={label}>
+              Kategori
+            </label>
+            <select
+              id="filter-category"
+              value={filters.category}
+              onChange={(e) => set('category', e.target.value)}
+              className={`${INPUT_CLS} cursor-pointer`}
+            >
+              <option value="all">Semua Kategori</option>
+              {categories.map((c) => (
+                <option key={c.filterValue || c.id} value={c.filterValue || c.id}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="filter-from" className={label}>
+              Dari tanggal
+            </label>
+            <input
+              id="filter-from"
+              type="date"
+              value={filters.from}
+              onChange={(e) => set('from', e.target.value)}
+              className={INPUT_CLS}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="filter-to" className={label}>
+              Sampai tanggal
+            </label>
+            <input
+              id="filter-to"
+              type="date"
+              value={filters.to}
+              onChange={(e) => set('to', e.target.value)}
+              className={INPUT_CLS}
+            />
+          </div>
         </div>
 
-        <div>
-          <label htmlFor="filter-from" className="mb-1 block text-xs font-medium text-muted">Dari tanggal</label>
-          <input id="filter-from" type="date" value={filters.from} onChange={(e) => set('from', e.target.value)} className={INPUT_CLS} />
-        </div>
-
-        <div>
-          <label htmlFor="filter-to" className="mb-1 block text-xs font-medium text-muted">Sampai tanggal</label>
-          <input id="filter-to" type="date" value={filters.to} onChange={(e) => set('to', e.target.value)} className={INPUT_CLS} />
+        <div className="mt-2">
+          <label htmlFor="filter-search" className={label}>
+            Cari catatan / tag
+          </label>
+          <div className="relative">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.3-4.3M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z" />
+            </svg>
+            <input
+              id="filter-search"
+              type="search"
+              value={filters.search}
+              onChange={(e) => set('search', e.target.value)}
+              placeholder="Ketik kata kunci…"
+              className={`${INPUT_CLS} pl-8`}
+            />
+          </div>
         </div>
       </div>
-
-      <div className="mt-3">
-        <label htmlFor="filter-search" className="mb-1 block text-xs font-medium text-muted">Cari catatan / tag</label>
-        <div className="relative">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.3-4.3M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0z" />
-          </svg>
-          <input
-            id="filter-search"
-            type="search"
-            value={filters.search}
-            onChange={(e) => set('search', e.target.value)}
-            placeholder="Ketik kata kunci…"
-            className={`${INPUT_CLS} pl-9`}
-          />
-        </div>
-      </div>
-    </div>
+    </section>
   )
 }

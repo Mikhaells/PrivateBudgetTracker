@@ -8,7 +8,7 @@ import {
 } from './constants.js'
 import { daysAgoISO, isValidISODate } from './format.js'
 
-const FALLBACK_COLOR = '#78716c'
+const FALLBACK_COLOR = '#5c6d63'
 
 function safeJsonParse(value, fallback) {
   try {

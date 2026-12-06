@@ -32,17 +32,17 @@ export default function TagInput({ value, onChange, suggestions, id }) {
 
   return (
     <div>
-      <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-xl border border-line bg-surface-2 px-3 py-2 transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 border border-rule bg-sheet-2 px-2.5 py-2 transition focus-within:border-cover focus-within:bg-sheet focus-within:ring-2 focus-within:ring-cover/15">
         {value.map((tag) => (
           <span
             key={tag}
-            className="inline-flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-0.5 text-xs font-medium text-accent-strong ring-1 ring-accent/20"
+            className="inline-flex items-center gap-1 border border-rule-strong bg-sheet px-1.5 py-0.5 font-mono text-[11px] text-ink-2"
           >
             #{tag}
             <button
               type="button"
               onClick={() => remove(tag)}
-              className="cursor-pointer text-accent/60 transition hover:text-accent-strong"
+              className="cursor-pointer text-muted transition hover:text-stamp"
               aria-label={`Hapus tag ${tag}`}
             >
               &times;
@@ -59,23 +59,23 @@ export default function TagInput({ value, onChange, suggestions, id }) {
             if (draft.trim()) add(draft)
           }}
           maxLength={LIMITS.tag}
-          placeholder={value.length ? '' : 'Ketik tag lalu Enter, contoh: kebutuhan'}
-          className="min-w-40 flex-1 bg-transparent py-1 text-sm text-ink placeholder:text-muted focus:outline-none"
+          placeholder={value.length ? '' : 'Ketik tag lalu Enter'}
+          className="min-w-32 flex-1 bg-transparent py-1 text-sm text-ink placeholder:text-muted focus:outline-none"
         />
       </div>
-      <p className="mt-1 text-[11px] text-muted">
+      <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
         {value.length}/{LIMITS.tags} tag
       </p>
 
       {filtered.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
+        <div className="mt-1.5 flex flex-wrap gap-1">
           {filtered.map((s) => (
             <button
               key={s}
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => add(s)}
-              className="cursor-pointer rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs text-muted transition hover:border-accent/50 hover:bg-accent/10 hover:text-accent-strong"
+              className="cursor-pointer border border-rule bg-sheet px-2 py-0.5 font-mono text-[11px] text-muted transition hover:border-cover hover:text-cover"
             >
               + {s}
             </button>

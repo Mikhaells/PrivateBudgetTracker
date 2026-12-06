@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { CATEGORY_ICONS, LIMITS, TYPES, TYPE_LABELS } from '../lib/constants'
-import { formatAmountInput, onlyDigits } from '../lib/format'
+import { amountFromInput, formatAmountInput, onlyDigits } from '../lib/format'
 import { categoryList, pickCategory, toForm } from '../lib/transactionForm'
-import { CARD_CLS, INPUT_CLS } from '../lib/ui'
+import { INPUT_CLS } from '../lib/ui'
 import TagInput from './TagInput'
 import Calculator from './Calculator'
+
+const fieldLabel = 'mb-1.5 block font-mono text-[11px] uppercase tracking-[0.14em] text-muted'
 
 export default function TransactionForm({ initial, onSubmit, onCancel, suggestedTags, categories }) {
   const [form, setForm] = useState(() => toForm(initial, categories))
   const [calcOpen, setCalcOpen] = useState(false)
   const initialRef = useRef(initial)
+  const amountRef = useRef(null)
 
   // Reset hanya saat target edit berubah. Perubahan kategori tidak boleh
   // menghapus jumlah/catatan yang sedang diketik.
@@ -25,7 +28,7 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
     const raw = e.target.value
     const formatted = formatAmountInput(raw)
     const caret = e.target.selectionStart ?? raw.length
-    const digitsBefore = onlyDigits(raw.slice(0, caret)).length
+    const digitsBefore = Math.min(onlyDigits(raw.slice(0, caret)).length, onlyDigits(formatted).length)
 
     let pos = 0
     let count = 0
@@ -38,6 +41,8 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
         }
       }
     }
+    if (digitsBefore === 0) pos = 0
+    if (digitsBefore >= onlyDigits(formatted).length) pos = formatted.length
 
     set('amount', formatted)
     requestAnimationFrame(() => {
@@ -64,12 +69,12 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    const amount = Number(onlyDigits(form.amount))
+    const amount = amountFromInput(form.amount)
     const list = categoryList(categories, form.type)
     const categoryValid = initial
       ? Boolean(form.category)
       : list.some((category) => category.id === form.category)
-    if (!form.date || !amount || amount <= 0 || !categoryValid) return
+    if (!form.date || !Number.isFinite(amount) || amount <= 0 || !categoryValid) return
     onSubmit({ ...form, amount, tags: form.tags })
     if (!initial) {
       setForm((f) => {
@@ -92,83 +97,79 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
 
   return (
     <form
+      id="catat"
       onSubmit={handleSubmit}
-      className={`${CARD_CLS} p-5 transition-all duration-300 ${
-        isEdit ? 'shadow-primary/10 ring-2 ring-primary/40' : ''
-      }`}
+      className={`scroll-mt-24 border bg-sheet ${isEdit ? 'border-stamp ring-1 ring-stamp' : 'border-rule'}`}
     >
-      {isEdit && (
-        <div className="mb-4 flex items-center gap-2 rounded-xl bg-accent/10 px-3 py-2.5 text-sm font-medium text-accent-strong ring-1 ring-accent/25">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7m-1.4-9.4a2 2 0 1 1 2.8 2.8L11 17l-4 1 1-4 9.6-9.4z" />
-          </svg>
-          Kamu sedang mengedit transaksi — ubah datanya, lalu tekan "Simpan Perubahan".
-        </div>
-      )}
-
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between border-b border-rule bg-sheet-2 px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <span className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+          <span className="grid h-6 w-6 place-items-center bg-cover text-paper">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 4h14v16H5zM9 4v16M12 9h4M12 13h4" />
             </svg>
           </span>
-          <h2 className="text-lg font-bold text-ink">
-            {isEdit ? 'Edit Transaksi' : 'Tambah Transaksi'}
-          </h2>
+          <h2 className="text-sm font-bold tracking-tight text-ink">Slip transaksi</h2>
         </div>
+        <span className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+          {isEdit ? 'Mode edit' : 'Baru'}
+        </span>
+      </div>
+
+      <div className="p-4">
         {isEdit && (
-          <button
-            type="button"
-            onClick={onCancel}
-            className="cursor-pointer text-sm font-medium text-muted transition hover:text-ink"
-          >
-            Batal edit
-          </button>
+          <div className="mb-4 flex items-start gap-2 border border-warn/40 bg-warn/5 px-3 py-2.5 text-xs leading-relaxed text-warn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="mt-0.5 h-3.5 w-3.5 shrink-0">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7m-1.4-9.4a2 2 0 1 1 2.8 2.8L11 17l-4 1 1-4 9.6-9.4z" />
+            </svg>
+            <span>
+              Mengubah transaksi lama.{' '}
+              <button type="button" onClick={onCancel} className="cursor-pointer font-semibold underline underline-offset-2 hover:text-stamp-2">
+                Batalkan edit
+              </button>
+            </span>
+          </div>
         )}
-      </div>
 
-      {/* Toggle tipe */}
-      <div className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-surface-2 p-1 ring-1 ring-line/60">
-        {[TYPES.EXPENSE, TYPES.INCOME].map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => switchType(t)}
-            className={`cursor-pointer rounded-lg py-2.5 text-sm font-semibold transition ${
-              form.type === t
-                ? t === TYPES.EXPENSE
-                  ? 'bg-expense text-white shadow'
-                  : 'bg-income text-white shadow'
-                : 'text-muted hover:text-ink'
-            }`}
-          >
-            {TYPE_LABELS[t]}
-          </button>
-        ))}
-      </div>
-
-      {/* Jumlah + Tanggal */}
-      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="form-amount" className="mb-1.5 block text-sm font-medium text-ink/70">Jumlah</label>
-          <div className="relative">
-            <span
-              className={`pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold ${
-                isExpense ? 'text-expense' : 'text-income'
+        {/* Toggle tipe */}
+        <div className="grid grid-cols-2 border border-rule">
+          {[TYPES.EXPENSE, TYPES.INCOME].map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => switchType(t)}
+              aria-pressed={form.type === t}
+              className={`cursor-pointer py-2.5 text-sm font-semibold transition ${
+                form.type === t
+                  ? t === TYPES.EXPENSE
+                    ? 'bg-stamp text-paper'
+                    : 'bg-credit text-paper'
+                  : 'bg-sheet-2 text-muted hover:bg-sheet hover:text-ink'
               }`}
             >
+              {TYPE_LABELS[t]}
+            </button>
+          ))}
+        </div>
+
+        {/* Jumlah */}
+        <div className="mt-4">
+          <label htmlFor="form-amount" className={fieldLabel}>
+            Jumlah
+          </label>
+          <div className="relative border-b-2 border-ink/70 focus-within:border-cover">
+            <span className={`pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 font-mono text-sm font-bold ${isExpense ? 'text-stamp' : 'text-credit'}`}>
               Rp
             </span>
             <input
+              ref={amountRef}
               id="form-amount"
               type="text"
               inputMode="numeric"
               autoComplete="off"
               value={form.amount}
               onChange={handleAmountChange}
-              placeholder="100.000"
-              className={`${INPUT_CLS} pl-11 pr-12`}
+              placeholder="0"
+              className="w-full bg-transparent py-2 pl-7 pr-10 font-mono text-2xl font-bold text-ink placeholder:text-muted focus:outline-none"
               required
             />
             <button
@@ -176,19 +177,14 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
               onClick={() => setCalcOpen((o) => !o)}
               aria-label={calcOpen ? 'Tutup kalkulator' : 'Buka kalkulator'}
               title="Kalkulator"
-              className={`absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 cursor-pointer place-items-center rounded-lg transition ${
-                calcOpen
-                  ? 'bg-primary text-white shadow-sm'
-                  : 'text-muted hover:bg-primary/10 hover:text-primary'
+              className={`absolute right-0 top-1/2 grid h-8 w-8 -translate-y-1/2 cursor-pointer place-items-center transition ${
+                calcOpen ? 'bg-cover text-paper' : 'text-muted hover:bg-sheet-2 hover:text-cover'
               }`}
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-                <rect x="5" y="2" width="14" height="20" rx="2" />
+                <rect x="5" y="2" width="14" height="20" rx="1" />
                 <path strokeLinecap="round" d="M8 6h8" />
-                <path
-                  strokeLinecap="round"
-                  d="M8 11h.01M12 11h.01M16 11h.01M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01M16 17h.01"
-                />
+                <path strokeLinecap="round" d="M8 11h.01M12 11h.01M16 11h.01M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01M16 17h.01" />
               </svg>
             </button>
           </div>
@@ -196,16 +192,21 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
             <div className="mt-2">
               <Calculator
                 onApply={(value) => {
-                  set('amount', formatAmountInput(String(value)))
+                  set('amount', value)
                   setCalcOpen(false)
+                  amountRef.current?.focus()
                 }}
                 onClose={() => setCalcOpen(false)}
               />
             </div>
           )}
         </div>
-        <div>
-          <label htmlFor="form-date" className="mb-1.5 block text-sm font-medium text-ink/70">Tanggal</label>
+
+        {/* Tanggal */}
+        <div className="mt-4">
+          <label htmlFor="form-date" className={fieldLabel}>
+            Tanggal
+          </label>
           <input
             id="form-date"
             type="date"
@@ -215,76 +216,87 @@ export default function TransactionForm({ initial, onSubmit, onCancel, suggested
             required
           />
         </div>
-      </div>
 
-      {/* Kategori */}
-      <div className="mt-5">
-        <p id="form-category-label" className="mb-2 text-sm font-medium text-ink/70">Kategori</p>
-        {categoryOptions.length ? (
-          <div role="radiogroup" aria-labelledby="form-category-label" className="grid grid-cols-2 gap-2">
-            {categoryOptions.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                role="radio"
-                aria-checked={form.category === c.id}
-                onClick={() => set('category', c.id)}
-                className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-medium transition ${
-                  form.category === c.id
-                    ? 'border-primary bg-primary/10 text-primary-soft ring-1 ring-primary/30'
-                    : 'border-line text-ink/70 hover:border-primary/30 hover:bg-cream/60'
-                }`}
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke={c.color} strokeWidth="2" className="h-5 w-5 shrink-0">
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d={CATEGORY_ICONS[c.icon] || CATEGORY_ICONS[c.id] || CATEGORY_ICONS.lainnya}
-                  />
-                </svg>
-                <span className="min-w-0 flex-1 truncate leading-snug">{c.label}</span>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="rounded-xl border border-dashed border-line bg-cream/50 px-3 py-3 text-sm leading-relaxed text-muted">
-            Belum ada kategori {TYPE_LABELS[form.type]?.toLowerCase()}. Tambahkan lewat menu{' '}
-            <strong className="text-ink">Kategori</strong> di atas sebelum menyimpan transaksi.
+        {/* Kategori */}
+        <div className="mt-4">
+          <p id="form-category-label" className={fieldLabel}>
+            Kategori
           </p>
-        )}
-      </div>
+          {categoryOptions.length ? (
+            <div role="radiogroup" aria-labelledby="form-category-label" className="grid grid-cols-2 gap-px bg-rule">
+              {categoryOptions.map((c) => {
+                const active = form.category === c.id
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => set('category', c.id)}
+                    className={`flex cursor-pointer items-center gap-2 px-2.5 py-2 text-left text-xs font-medium transition ${
+                      active
+                        ? 'bg-cover text-paper'
+                        : 'bg-sheet text-ink-2 hover:bg-sheet-2 hover:text-ink'
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke={active ? 'currentColor' : c.color}
+                      strokeWidth="2"
+                      className="h-4 w-4 shrink-0"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d={CATEGORY_ICONS[c.icon] || CATEGORY_ICONS[c.id] || CATEGORY_ICONS.lainnya}
+                      />
+                    </svg>
+                    <span className="min-w-0 flex-1 truncate leading-snug">{c.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            <p className="border border-dashed border-rule bg-sheet-2 px-3 py-3 text-xs leading-relaxed text-muted">
+              Belum ada kategori {TYPE_LABELS[form.type]?.toLowerCase()}. Tambahkan lewat menu{' '}
+              <strong className="text-ink">Kategori</strong> di atas sebelum menyimpan transaksi.
+            </p>
+          )}
+        </div>
 
-      {/* Catatan */}
-      <div className="mt-5">
-        <label htmlFor="form-note" className="mb-1.5 block text-sm font-medium text-ink/70">Catatan</label>
-        <input
-          id="form-note"
-          type="text"
-          value={form.note}
-          onChange={(e) => set('note', e.target.value)}
-          placeholder="Contoh: Belanja mingguan di pasar"
-          maxLength={LIMITS.note}
-          className={INPUT_CLS}
-        />
-      </div>
+        {/* Catatan */}
+        <div className="mt-4">
+          <label htmlFor="form-note" className={fieldLabel}>
+            Catatan
+          </label>
+          <input
+            id="form-note"
+            type="text"
+            value={form.note}
+            onChange={(e) => set('note', e.target.value)}
+            placeholder="Contoh: belanja mingguan di pasar"
+            maxLength={LIMITS.note}
+            className={INPUT_CLS}
+          />
+        </div>
 
-      {/* Tags */}
-      <div className="mt-5">
-        <label htmlFor="form-tags" className="mb-1.5 block text-sm font-medium text-ink/70">Tag</label>
-        <TagInput id="form-tags" value={form.tags} onChange={(tags) => set('tags', tags)} suggestions={suggestedTags} />
-      </div>
+        {/* Tag */}
+        <div className="mt-4">
+          <label htmlFor="form-tags" className={fieldLabel}>
+            Tag
+          </label>
+          <TagInput id="form-tags" value={form.tags} onChange={(tags) => set('tags', tags)} suggestions={suggestedTags} />
+        </div>
 
-      <button
-        type="submit"
-        disabled={!isEdit && !categoryOptions.length}
-        className={`mt-6 w-full cursor-pointer rounded-xl py-3 text-sm font-bold shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:brightness-100 ${
-          isExpense
-            ? 'bg-gradient-to-r from-expense to-expense-strong text-white shadow-expense/20'
-            : 'bg-gradient-to-r from-income to-income-strong text-white shadow-income/20'
-        }`}
-      >
-        {isEdit ? 'Simpan Perubahan' : 'Simpan Transaksi'}
-      </button>
+        <button
+          type="submit"
+          disabled={!isEdit && !categoryOptions.length}
+          className="mt-5 w-full cursor-pointer border border-cover-2 bg-cover py-3 text-sm font-bold uppercase tracking-[0.1em] text-paper transition hover:bg-cover-2 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isEdit ? 'Simpan perubahan' : 'Catat transaksi'}
+        </button>
+      </div>
     </form>
   )
 }

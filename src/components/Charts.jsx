@@ -2,20 +2,22 @@ import { Bar, Doughnut } from 'react-chartjs-2'
 import { formatCurrency, formatNumber } from '../lib/format'
 import useMediaQuery from '../lib/useMediaQuery'
 
+const MONO = "'Courier Prime', ui-monospace, monospace"
+
 const baseTooltip = {
-  backgroundColor: 'rgba(255, 255, 255, 0.98)',
-  borderColor: 'rgba(17, 24, 39, 0.12)',
+  backgroundColor: '#f8faf5',
+  borderColor: '#c3cec4',
   borderWidth: 1,
-  titleColor: '#111827',
-  bodyColor: '#374151',
+  titleColor: '#15231d',
+  bodyColor: '#3c4d45',
   padding: 10,
-  cornerRadius: 8,
-  titleFont: { size: 12, weight: 600 },
-  bodyFont: { size: 12 },
+  cornerRadius: 0,
+  titleFont: { family: MONO, size: 12, weight: 700 },
+  bodyFont: { family: MONO, size: 12 },
   displayColors: true,
   boxWidth: 8,
   boxHeight: 8,
-  usePointStyle: true,
+  usePointStyle: false,
 }
 
 export function ExpenseDoughnut({ data }) {
@@ -31,9 +33,9 @@ export function ExpenseDoughnut({ data }) {
       {
         data: values,
         backgroundColor: colors,
-        borderColor: '#ffffff',
-        borderWidth: 3,
-        hoverOffset: 8,
+        borderColor: '#f8faf5',
+        borderWidth: 2,
+        hoverOffset: 6,
       },
     ],
   }
@@ -41,17 +43,16 @@ export function ExpenseDoughnut({ data }) {
   const options = {
     responsive: true,
     maintainAspectRatio: false,
-    cutout: isMobile ? '68%' : '62%',
+    cutout: isMobile ? '66%' : '60%',
     plugins: {
       legend: {
         position: isMobile ? 'bottom' : 'right',
         labels: {
-          boxWidth: 10,
-          boxHeight: 10,
+          boxWidth: 9,
+          boxHeight: 9,
           padding: isMobile ? 8 : 12,
-          usePointStyle: true,
-          pointStyle: 'circle',
-          font: { size: 11, weight: 500 },
+          usePointStyle: false,
+          font: { family: MONO, size: 11 },
         },
       },
       tooltip: {
@@ -67,11 +68,11 @@ export function ExpenseDoughnut({ data }) {
   }
 
   return (
-    <div className={`relative ${isMobile ? 'h-[22rem]' : 'h-72'}`}>
+    <div className={`relative ${isMobile ? 'h-[21rem]' : 'h-72'}`}>
       <Doughnut data={chartData} options={options} />
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center md:pr-36">
-        <p className="text-xs font-medium text-ink/60">Total Pengeluaran</p>
-        <p className="mt-1 text-xl font-bold tabular-nums text-ink">
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center md:pr-40">
+        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Total keluar</p>
+        <p className="mt-1 font-mono text-lg font-bold tabular-nums text-ink">
           {total ? formatCurrency(total) : '—'}
         </p>
       </div>
@@ -91,8 +92,8 @@ export function ExpenseBar({ data }) {
         label: 'Pengeluaran',
         data: values,
         backgroundColor: colors,
-        borderRadius: 6,
-        maxBarThickness: 42,
+        borderRadius: 0,
+        maxBarThickness: 38,
       },
     ],
   }
@@ -105,18 +106,22 @@ export function ExpenseBar({ data }) {
       tooltip: { ...baseTooltip, callbacks: { label: (ctx) => ` ${formatCurrency(ctx.parsed.y)}` } },
     },
     scales: {
-      x: { grid: { display: false }, ticks: { maxRotation: 45, font: { size: 11, weight: 500 } } },
+      x: {
+        grid: { display: false },
+        border: { color: '#c3cec4' },
+        ticks: { maxRotation: 45, font: { family: MONO, size: 10 } },
+      },
       y: {
         beginAtZero: true,
-        grid: { color: 'rgba(17, 24, 39, 0.08)' },
+        grid: { color: 'rgba(21, 35, 29, 0.10)' },
         border: { display: false },
-        ticks: { callback: (v) => formatNumber(v), font: { size: 11 } },
+        ticks: { callback: (v) => formatNumber(v), font: { family: MONO, size: 10 } },
       },
     },
   }
 
   return (
-    <div className="h-72">
+    <div className="h-64">
       <Bar data={chartData} options={options} />
     </div>
   )
@@ -126,8 +131,8 @@ export function MonthlyBar({ labels, income, expense }) {
   const chartData = {
     labels,
     datasets: [
-      { label: 'Pemasukan', data: income, backgroundColor: '#059669', borderRadius: 6, maxBarThickness: 24 },
-      { label: 'Pengeluaran', data: expense, backgroundColor: '#dc2626', borderRadius: 6, maxBarThickness: 24 },
+      { label: 'Masuk', data: income, backgroundColor: '#0f6b50', borderRadius: 0, maxBarThickness: 22 },
+      { label: 'Keluar', data: expense, backgroundColor: '#b3261e', borderRadius: 0, maxBarThickness: 22 },
     ],
   }
 
@@ -138,7 +143,7 @@ export function MonthlyBar({ labels, income, expense }) {
       legend: {
         position: 'top',
         align: 'end',
-        labels: { boxWidth: 10, boxHeight: 10, padding: 14, usePointStyle: true, pointStyle: 'circle', font: { size: 11, weight: 500 } },
+        labels: { boxWidth: 9, boxHeight: 9, padding: 12, font: { family: MONO, size: 10 } },
       },
       tooltip: {
         ...baseTooltip,
@@ -146,18 +151,22 @@ export function MonthlyBar({ labels, income, expense }) {
       },
     },
     scales: {
-      x: { grid: { display: false }, ticks: { font: { size: 11, weight: 500 } } },
+      x: {
+        grid: { display: false },
+        border: { color: '#c3cec4' },
+        ticks: { font: { family: MONO, size: 10 } },
+      },
       y: {
         beginAtZero: true,
-        grid: { color: 'rgba(17, 24, 39, 0.08)' },
+        grid: { color: 'rgba(21, 35, 29, 0.10)' },
         border: { display: false },
-        ticks: { callback: (v) => formatNumber(v), font: { size: 11 } },
+        ticks: { callback: (v) => formatNumber(v), font: { family: MONO, size: 10 } },
       },
     },
   }
 
   return (
-    <div className="h-72">
+    <div className="h-64">
       <Bar data={chartData} options={options} />
     </div>
   )
@@ -165,12 +174,12 @@ export function MonthlyBar({ labels, income, expense }) {
 
 export function ChartEmpty({ message }) {
   return (
-    <div className="grid h-72 place-items-center rounded-xl border border-dashed border-line bg-cream/50 text-sm text-muted">
-      <div className="flex flex-col items-center gap-2">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-8 w-8 text-muted">
+    <div className="grid h-64 place-items-center border border-dashed border-rule bg-sheet-2 text-center">
+      <div className="flex flex-col items-center gap-2 px-4">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-7 w-7 text-muted">
           <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v18h18M7 15l4-4 3 3 5-6" />
         </svg>
-        <span>{message}</span>
+        <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">{message}</span>
       </div>
     </div>
   )

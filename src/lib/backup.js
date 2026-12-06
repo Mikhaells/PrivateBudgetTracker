@@ -127,6 +127,7 @@ function normalizeTransaction(raw, stats) {
 
 function normalizeCategories(raw, warnings, stats) {
   if (!isPlainObject(raw)) return null
+  const hasTypeList = [TYPES.EXPENSE, TYPES.INCOME].some((type) => raw[type] !== undefined)
   const output = { [TYPES.EXPENSE]: [], [TYPES.INCOME]: [] }
   let invalid = 0
 
@@ -162,8 +163,8 @@ function normalizeCategories(raw, warnings, stats) {
   }
 
   if (invalid) warnings.push(`${invalid} kategori dilewati karena formatnya tidak valid.`)
-  const total = output[TYPES.EXPENSE].length + output[TYPES.INCOME].length
-  return total ? output : null
+  // File yang membawa field kategori (termasuk kosong) dipertahankan apa adanya.
+  return hasTypeList ? output : null
 }
 
 function sortTransactions(transactions) {
