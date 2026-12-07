@@ -1,5 +1,5 @@
 import { DEFAULT_CATEGORIES, TYPES } from './constants.js'
-import { formatAmountInput, todayISO } from './format.js'
+import { formatStoredAmount, todayISO } from './format.js'
 
 export function categoryList(categories, type) {
   const list = categories?.[type]
@@ -22,6 +22,6 @@ export function toForm(initial, categories) {
     tags: [],
   }
   return initial
-    ? { ...base, ...initial, amount: formatAmountInput(String(initial.amount ?? '')) }
+    ? { ...base, ...initial, amount: formatStoredAmount(initial.amount) }
     : base
 }

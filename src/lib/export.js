@@ -19,7 +19,7 @@ function rowsFrom(transactions, categories) {
     }))
 }
 
-function toCSV(value) {
+export function toCSV(value) {
   let str = String(value ?? '')
   // Cegah sel yang diawali karakter formula dieksekusi Excel/Sheets.
   if (/^[=+\-@\t\r\n]/.test(str)) str = `'${str}`
@@ -47,7 +47,8 @@ export function exportCSV(transactions, categories, filename = 'transaksi') {
 function fitText(doc, text, maxWidth) {
   const str = String(text).replace(/\s+/g, ' ').trim()
   if (doc.getTextWidth(str) <= maxWidth) return str
-  let out = str
+  // Potong dulu ke perkiraan panjang agar tidak mengukur ulang ratusan kali.
+  let out = str.slice(0, Math.ceil((str.length * maxWidth) / doc.getTextWidth(str)) + 1)
   while (out.length > 1 && doc.getTextWidth(`${out}…`) > maxWidth) out = out.slice(0, -1)
   return `${out}…`
 }

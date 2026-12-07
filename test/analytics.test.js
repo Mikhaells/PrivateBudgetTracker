@@ -3,10 +3,20 @@ import test from 'node:test'
 import {
   budgetByCategory,
   expenseByCategory,
+  filterTransactions,
   monthlyComparison,
+  periodLabel,
   summarize,
 } from '../src/lib/analytics.js'
 import { TYPES } from '../src/lib/constants.js'
+import {
+  daysAgoISO,
+  endOfMonthISO,
+  monthLabel,
+  presetRange,
+  startOfMonthISO,
+  todayISO,
+} from '../src/lib/format.js'
 
 const categories = {
   expense: [
@@ -20,6 +30,50 @@ const categories = {
   ],
   income: [],
 }
+
+test('filterTransactions menyaring tipe:kategori, rentang tanggal, dan tag', () => {
+  const list = [
+    { id: 'a', type: TYPES.EXPENSE, category: 'lainnya', date: '2026-11-05', note: 'Sayur', tags: ['pasar'] },
+    { id: 'b', type: TYPES.INCOME, category: 'lainnya', date: '2026-11-05', note: 'Jual', tags: [] },
+    { id: 'c', type: TYPES.EXPENSE, category: 'lainnya', date: '2026-10-31', note: '', tags: ['pasar'] },
+  ]
+  const base = { type: 'all', category: 'all', from: '', to: '', search: '', preset: 'all' }
+  const ids = (filters) => filterTransactions(list, { ...base, ...filters }).map((t) => t.id)
+
+  assert.deepEqual(ids({ category: 'expense:lainnya' }), ['a', 'c'])
+  assert.deepEqual(ids({ category: 'lainnya' }), ['a', 'b', 'c'])
+  assert.deepEqual(ids({ from: '2026-11-01', to: '2026-11-05' }), ['a', 'b'])
+  assert.deepEqual(ids({ search: ' PASAR ' }), ['a', 'c'])
+
+  const colonCategory = [
+    { id: 'd', type: TYPES.EXPENSE, category: 'food:snack', date: '2026-11-05' },
+  ]
+  assert.deepEqual(
+    filterTransactions(colonCategory, { ...base, category: 'expense:food:snack' }).map((t) => t.id),
+    ['d']
+  )
+})
+
+test('periodLabel menamai periode ringkasan dan menandai filter tambahan', () => {
+  const base = { type: 'all', category: 'all', from: '', to: '', search: '', preset: 'all' }
+  assert.equal(periodLabel(base), 'Semua waktu')
+  assert.equal(
+    periodLabel({ ...base, preset: 'bulan', ...presetRange('bulan') }),
+    monthLabel(startOfMonthISO().slice(0, 7))
+  )
+  assert.equal(
+    periodLabel({ ...base, preset: '7d', ...presetRange('7d') }),
+    '7 hari terakhir'
+  )
+  assert.match(
+    periodLabel({ ...base, preset: '7d', from: '2026-01-02', to: '2026-01-31' }),
+    /^2 Jan 2026 – 31 Jan 2026$/
+  )
+  assert.equal(periodLabel({ ...base, type: TYPES.EXPENSE }), 'Semua waktu · terfilter')
+
+  assert.deepEqual(presetRange('7d'), { from: daysAgoISO(6), to: todayISO() })
+  assert.deepEqual(presetRange('bulan'), { from: startOfMonthISO(), to: endOfMonthISO() })
+})
 
 test('summarize menjumlahkan nominal angka dan string', () => {
   const summary = summarize([

@@ -134,6 +134,30 @@ test('applyBackup memakai kategori lama bila backup tidak membawanya', () => {
   assert.equal(applied.categories, current.categories)
 })
 
+test('parseBackupText melewati jumlah lebih dari 12 digit', () => {
+  const raw = {
+    app: BACKUP_APP_ID,
+    version: 1,
+    data: {
+      transactions: [
+        {
+          id: 'besar',
+          type: TYPES.EXPENSE,
+          amount: 1_000_000_000_000,
+          category: 'makanan',
+          date: '2026-11-30',
+        },
+        { id: 'aman', type: TYPES.EXPENSE, amount: 999_999_999_999, date: '2026-11-30' },
+      ],
+    },
+  }
+
+  const parsed = parseBackupText(JSON.stringify(raw))
+  assert.equal(parsed.ok, true)
+  assert.deepEqual(parsed.backup.data.transactions.map((t) => t.id), ['aman'])
+  assert.match(parsed.warnings.join(' '), /1 transaksi dilewati karena jumlahnya melebihi 12 digit/)
+})
+
 test('parseBackupText mempertahankan kategori kosong bila field kategori ada', () => {
   const built = buildBackup({ transactions: [], categories: { expense: [], income: [] }, tags: [] })
   const parsed = parseBackupText(JSON.stringify(built))

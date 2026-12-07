@@ -8,8 +8,8 @@ export default function TagInput({ value, onChange, suggestions, id }) {
 
   const filtered = useMemo(() => {
     const q = normalize(draft)
-    if (!q) return suggestions.slice(0, 6)
-    return suggestions.filter((s) => normalize(s).includes(q)).slice(0, 6)
+    if (!q) return suggestions.slice(0, 3)
+    return suggestions.filter((s) => normalize(s).includes(q)).slice(0, 3)
   }, [draft, suggestions])
 
   const add = (raw) => {
@@ -32,17 +32,17 @@ export default function TagInput({ value, onChange, suggestions, id }) {
 
   return (
     <div>
-      <div className="flex min-h-11 flex-wrap items-center gap-1.5 border border-rule bg-sheet-2 px-2.5 py-2 transition focus-within:border-cover focus-within:bg-sheet focus-within:ring-2 focus-within:ring-cover/15">
+      <div className="flex min-h-9 flex-wrap items-center gap-1.5 rounded-lg border border-rule bg-track/55 px-2.5 py-1 transition focus-within:border-indigo focus-within:bg-card focus-within:ring-2 focus-within:ring-indigo/15">
         {value.map((tag) => (
           <span
             key={tag}
-            className="inline-flex items-center gap-1 border border-rule-strong bg-sheet px-1.5 py-0.5 font-mono text-[11px] text-ink-2"
+            className="inline-flex items-center gap-1 rounded-md border border-rule-strong bg-card px-2 py-0.5 font-mono text-[11px] font-medium text-ink-2"
           >
             #{tag}
             <button
               type="button"
               onClick={() => remove(tag)}
-              className="cursor-pointer text-muted transition hover:text-stamp"
+              className="cursor-pointer text-muted transition hover:text-madder"
               aria-label={`Hapus tag ${tag}`}
             >
               &times;
@@ -60,22 +60,22 @@ export default function TagInput({ value, onChange, suggestions, id }) {
           }}
           maxLength={LIMITS.tag}
           placeholder={value.length ? '' : 'Ketik tag lalu Enter'}
-          className="min-w-32 flex-1 bg-transparent py-1 text-sm text-ink placeholder:text-muted focus:outline-none"
+          className="min-w-28 flex-1 bg-transparent py-1 text-sm text-ink placeholder:text-muted focus:outline-none"
         />
       </div>
-      <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.1em] text-muted">
+      <p className="mt-1 font-mono text-[11px] text-muted">
         {value.length}/{LIMITS.tags} tag
       </p>
 
       {filtered.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1">
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
           {filtered.map((s) => (
             <button
               key={s}
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => add(s)}
-              className="cursor-pointer border border-rule bg-sheet px-2 py-0.5 font-mono text-[11px] text-muted transition hover:border-cover hover:text-cover"
+              className="cursor-pointer rounded-md border border-rule bg-card px-2 py-0.5 font-mono text-[11px] text-ink-2 transition hover:border-indigo/50 hover:text-indigo"
             >
               + {s}
             </button>

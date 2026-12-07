@@ -1,19 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Budget Tracker">
-  <defs>
-    <linearGradient id="tile" x1="4" y1="0" x2="60" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#1f2937"/>
-      <stop offset="1" stop-color="#111827"/>
-    </linearGradient>
-    <linearGradient id="gold" x1="0" y1="1" x2="1" y2="0">
-      <stop offset="0" stop-color="#b45309"/>
-      <stop offset="1" stop-color="#d97706"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="15" fill="url(#tile)"/>
-  <rect x="1" y="1" width="62" height="62" rx="14" fill="none" stroke="#374151" stroke-width="2"/>
-  <g>
-    <rect x="13" y="34" width="9" height="16" rx="3" fill="#faf7f0" fill-opacity="0.55"/>
-    <rect x="27" y="26" width="9" height="24" rx="3" fill="#faf7f0"/>
-    <rect x="41" y="16" width="9" height="34" rx="3" fill="url(#gold)"/>
-  </g>
+  <rect width="64" height="64" rx="14" fill="#1A2744"/>
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="none" stroke="#E4A847" stroke-opacity="0.45" stroke-width="2"/>
+  <rect x="14" y="16" width="8" height="32" rx="2" fill="#FCFBF8" fill-opacity="0.9"/>
+  <rect x="28" y="16" width="8" height="32" rx="2" fill="#E4A847"/>
+  <rect x="42" y="16" width="8" height="32" rx="2" fill="#FCFBF8" fill-opacity="0.65"/>
+  <rect x="12" y="28" width="40" height="8" rx="2" fill="#166B4B"/>
 </svg>

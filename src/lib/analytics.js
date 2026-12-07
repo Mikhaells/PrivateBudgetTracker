@@ -1,5 +1,47 @@
 import { CHART_COLORS, DEFAULT_CATEGORIES, TYPES, categoryMeta } from './constants.js'
-import { monthKey, monthLabel } from './format.js'
+import { formatDate, monthKey, monthLabel, presetRange } from './format.js'
+
+// Filter aktif dipakai ringkasan, grafik, daftar, CSV, dan PDF.
+export function filterTransactions(transactions, filters) {
+  const q = filters.search.trim().toLowerCase()
+  return transactions.filter((t) => {
+    if (filters.type !== 'all' && t.type !== filters.type) return false
+    if (filters.category !== 'all') {
+      const value = String(filters.category)
+      const sep = value.indexOf(':')
+      if (sep < 0) {
+        if (t.category !== value) return false
+      } else {
+        const type = value.slice(0, sep)
+        const id = value.slice(sep + 1)
+        if (t.type !== type || t.category !== id) return false
+      }
+    }
+    if (filters.from && t.date < filters.from) return false
+    if (filters.to && t.date > filters.to) return false
+    if (q) {
+      const hay = `${t.note || ''} ${(t.tags || []).join(' ')}`.toLowerCase()
+      if (!hay.includes(q)) return false
+    }
+    return true
+  })
+}
+
+// Nama periode yang sedang dirangkum, agar angka ringkasan tidak dibaca sebagai "bulan ini" bila bukan.
+export function periodLabel(filters) {
+  const { preset, from, to } = filters
+  const narrowed = filters.type !== 'all' || filters.category !== 'all' || filters.search.trim()
+  const range = presetRange(preset)
+  const matchesPreset = preset !== 'all' && from === range.from && to === range.to
+  let base
+  if (matchesPreset && preset === '7d') base = '7 hari terakhir'
+  else if (matchesPreset && preset === '30d') base = '30 hari terakhir'
+  else if (matchesPreset && preset === 'bulan') base = monthLabel(from.slice(0, 7))
+  else if (!from && !to) base = 'Semua waktu'
+  else if (from && to) base = `${formatDate(from)} – ${formatDate(to)}`
+  else base = from ? `Sejak ${formatDate(from)}` : `Sampai ${formatDate(to)}`
+  return narrowed ? `${base} · terfilter` : base
+}
 
 export function summarize(transactions) {
   return transactions.reduce(

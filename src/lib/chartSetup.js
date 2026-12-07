@@ -2,6 +2,6 @@ import { Chart as ChartJS, ArcElement, BarElement, CategoryScale, Legend, Linear
 
 ChartJS.register(ArcElement, BarElement, CategoryScale, Legend, LinearScale, Tooltip)
 
-ChartJS.defaults.font.family = "'Archivo', ui-sans-serif, system-ui, sans-serif"
-ChartJS.defaults.font.size = 11
-ChartJS.defaults.color = '#5c6d63'
+ChartJS.defaults.font.family = "'Golos Text', ui-sans-serif, system-ui, sans-serif"
+ChartJS.defaults.font.size = 12
+ChartJS.defaults.color = '#59606e'

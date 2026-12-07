@@ -41,3 +41,6 @@ dist-ssr
 # Misc
 coverage
 .nyc_output
+
+# Output tool desain (impeccable)
+.impeccable

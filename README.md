@@ -80,7 +80,7 @@ Tata letak responsif dengan kartu ringkasan dan grafik yang tetap terbaca di lay
 
 ### Filter & pencarian
 
-- Preset rentang: **7 Hari**, **30 Hari**, **Bulan Ini**, dan **Semua**.
+- Preset rentang: **7 Hari** (sampai hari ini), **30 Hari** (sampai hari ini), **Bulan Ini** (default saat dibuka, sampai akhir bulan), dan **Semua**. Periode aktif selalu tertulis di kartu ringkasan.
 - Filter berdasarkan **tipe**, **kategori**, serta rentang tanggal **Dari–Sampai** (custom).
 - Pencarian teks pada **catatan dan tag**, dengan tombol **Bersihkan filter**.
 - Riwayat diurutkan dari tanggal terbaru, dengan pagination **25 transaksi per halaman**.
@@ -120,7 +120,7 @@ Aplikasi ini adalah **SPA murni client-side**: tidak ada backend, database, atau
 | --- | --- | --- |
 | Tailwind CSS | 4.3.3 | Utility-first CSS; token warna didefinisikan di blok `@theme` |
 | @tailwindcss/vite | 4.3.3 | Integrasi Tailwind langsung ke pipeline Vite (tanpa konfigurasi PostCSS terpisah) |
-| IBM Plex Sans | via Google Fonts | Font utama (bobot 400/500/600/700) dengan fallback font sistem |
+| Golos Text + JetBrains Mono | via Google Fonts | Font utama (400/500/600/700) dan font angka/mono (500/700) dengan fallback font sistem |
 
 ### Visualisasi & animasi
 
@@ -128,7 +128,7 @@ Aplikasi ini adalah **SPA murni client-side**: tidak ada backend, database, atau
 | --- | --- | --- |
 | Chart.js | 4.5.1 | Mesin grafik doughnut dan bar; modul diregistrasi manual di `chartSetup.js` |
 | react-chartjs-2 | 5.3.1 | Wrapper React untuk komponen `Bar` dan `Doughnut` |
-| Motion | 13.1.1 | Animasi entri kartu/baris, transisi dialog & toast, serta efek `TiltCard` (`motion/react`) |
+| Motion | 13.1.1 | Animasi entri kartu/baris, serta transisi dialog & toast (`motion/react`) |
 
 ### Utilitas, tooling & deploy
 
@@ -169,7 +169,11 @@ Aplikasi ini murni **client-side** (SPA). Tidak ada server atau database: semua 
 │   ├── analytics.test.js        # Uji ringkasan, anggaran, dan data bulanan
 │   ├── share.test.js            # Uji teks ringkasan untuk dibagikan
 │   ├── store.test.js            # Uji normalisasi data LocalStorage
-│   ├── transactionForm.test.js  # Uji kategori kosong pada form
+│   ├── transactionForm.test.js  # Uji kategori kosong & jumlah lama pada form
+│   ├── export.test.js           # Uji pengaman formula CSV
+│   ├── autoSync.test.js         # Uji jadwal retry backup Drive
+│   ├── calculator.test.js       # Uji urutan operasi & pembulatan kalkulator
+│   ├── syncDecisions.test.js    # Uji deteksi file Drive yang lebih baru
 │   └── uploadQueue.test.js      # Uji urutan unggahan Drive
 └── src/
     ├── main.jsx                 # Entry point React
@@ -178,20 +182,22 @@ Aplikasi ini murni **client-side** (SPA). Tidak ada server atau database: semua 
     ├── lib/
     │   ├── constants.js         # Kategori bawaan, ikon/warna, batas input, preset filter
     │   ├── store.js             # Muat/simpan LocalStorage, validasi, + data contoh
-    │   ├── analytics.js         # Agregasi saldo, kategori, anggaran, per bulan
+    │   ├── analytics.js         # Filter aktif + agregasi saldo, kategori, anggaran, per bulan
+    │   ├── autoSync.js          # Penjadwalan retry unggahan Drive (murni)
+    │   ├── calculator.js        # Evaluasi ekspresi kalkulator
     │   ├── share.js             # Teks ringkasan + share sheet/clipboard
     │   ├── format.js            # Format IDR, tanggal lokal id-ID, slug, parser angka
     │   ├── export.js            # Generator CSV & PDF (jsPDF)
-    │   ├── backup.js            # Build/parse/validasi payload backup + hash isi
+    │   ├── backup.js            # Build/parse payload backup + hash isi
     │   ├── transactionForm.js   # Helper kategori & form awal transaksi
     │   ├── drive.js             # Google Drive API (appDataFolder, OAuth token)
     │   ├── useDriveBackup.js    # Hook: connect, auto-sync, restore, disconnect
+    │   ├── driveSync.js         # Deteksi perubahan file Drive sejak sync terakhir
     │   ├── uploadQueue.js       # Antrean agar unggahan Drive berurutan
     │   ├── chartSetup.js        # Registrasi komponen Chart.js
-    │   ├── ui.js                # Kelas CSS bersama (kartu, input)
-    │   └── useMediaQuery.js     # Helper breakpoint
+    │   └── ui.js                # Kelas CSS bersama (kartu, input)
     └── components/
-        ├── SummaryCards.jsx     # 3 KPI card dengan efek tilt & count-up
+        ├── SummaryCards.jsx     # Saldo bersih + total pemasukan/pengeluaran
         ├── TransactionForm.jsx  # Form tambah/edit transaksi + kalkulator
         ├── Calculator.jsx       # Kalkulator kecil untuk input jumlah
         ├── TagInput.jsx         # Input tag dengan saran
@@ -201,8 +207,7 @@ Aplikasi ini murni **client-side** (SPA). Tidak ada server atau database: semua 
         ├── CategoryManager.jsx  # Dialog kelola kategori & anggaran
         ├── Charts.jsx           # Doughnut & dua grafik bar
         ├── ExportDropdown.jsx   # Menu CSV, PDF, dan status Google Drive
-        ├── ConfirmDialog.jsx    # Konfirmasi reset data
-        └── motion/TiltCard.jsx  # Kartu dengan efek 3D ringan
+        └── ConfirmDialog.jsx    # Konfirmasi reset data
 ```
 
 ### Alur data
@@ -238,7 +243,7 @@ Bentuk satu transaksi:
 }
 ```
 
-> **Catatan:** tombol **Reset** menghapus transaksi dan tag, lalu mengembalikan kategori dan anggaran ke daftar bawaan; data contoh tidak dibuat ulang. Jika Drive sedang terhubung, koneksinya diputuskan agar backup di Drive tidak ikut tertimpa data kosong.
+> **Catatan:** tombol **Reset** menghapus transaksi, tag, snapshot restore lokal, lalu mengembalikan kategori dan anggaran ke daftar bawaan; data contoh tidak dibuat ulang. Jika Drive sedang terhubung atau masih menyimpan file backup, koneksinya diputuskan agar backup di Drive tidak ikut tertimpa data kosong.
 
 ---
 
@@ -261,20 +266,20 @@ Seluruh UI memakai token yang didefinisikan di `src/index.css` sebagai tema Tail
 
 | Token | Hex | Penggunaan |
 | --- | --- | --- |
-| `cream` | `#FAF7F0` | Background halaman |
-| `surface` | `#FFFFFF` | Kartu, panel, menu, dialog |
-| `surface-2` | `#F4EFE5` | Input & track sekunder |
-| `line` | `#E6DDCD` | Border/garis pemisah |
-| `primary` | `#1F2937` | Aksi utama, teks kuat, fokus (Charcoal) |
-| `accent` | `#D97706` | Aksen dekoratif & highlight (Amber) |
-| `income` | `#059669` | Pemasukan/surplus (Hijau) |
-| `expense` | `#DC2626` | Pengeluaran/defisit/hapus (Merah) |
-| `ink` | `#111827` | Teks utama |
-| `muted` | `#78716C` | Teks sekunder & placeholder |
+| `cotton` | `#F3EFE6` | Background halaman |
+| `card` | `#FCFBF8` | Kartu, panel, menu, dialog |
+| `track` | `#EAE4D7` | Input & track sekunder |
+| `rule` | `#D9D2C5` | Border/garis pemisah |
+| `indigo` | `#1A2744` | Header, aksi utama, fokus |
+| `ochre` | `#B87414` | Aksen & status "Pantau" |
+| `emerald` | `#166B4B` | Pemasukan/surplus (Hijau) |
+| `madder` | `#B43B2C` | Pengeluaran/defisit/hapus (Merah) |
+| `ink` | `#1B2230` | Teks utama |
+| `muted` | `#59606E` | Teks sekunder & placeholder |
 
-Turunan untuk gradient/hover: `primary-strong` (`#111827`), `accent-strong` (`#B45309`), `income-strong` (`#047857`), dan `expense-strong` (`#B91C1C`).
+Turunan: `ink-2`, `rule-strong`, `indigo-2`, `indigo-soft`, `ochre-ink`, `ochre-bright`, `emerald-2`, dan `madder-2` (lihat `src/index.css`).
 
-Tipografi memakai **IBM Plex Sans** dengan fallback sistem. Kontras warna sengaja dibedakan untuk pemasukan (hijau) dan pengeluaran (merah) agar arus uang mudah dipindai.
+Tipografi memakai **Golos Text** (teks) dan **JetBrains Mono** (angka) dengan fallback sistem. Kontras warna sengaja dibedakan untuk pemasukan (hijau) dan pengeluaran (merah) agar arus uang mudah dipindai.
 
 ---
 
@@ -302,7 +307,7 @@ npm run dev      # http://localhost:5173
 | `npm run preview` | Melihat hasil build produksi secara lokal |
 | `npm run lint` | Menjalankan oxlint untuk pemeriksaan statis |
 | `npm test` | Menjalankan tes Node Test Runner (`node --test`) |
-| `npm run deploy` | Build lalu publish `dist/` ke branch `gh-pages` |
+| `npm run deploy` | Jalankan tes + lint, build, lalu publish `dist/` ke branch `gh-pages` |
 
 ### Alur kerja pengembangan
 
@@ -313,7 +318,7 @@ npm run build    # pastikan build produksi berhasil
 npm run preview  # uji hasil build secara lokal
 ```
 
-Tes otomatis memakai **Node Test Runner** bawaan (`node --test`) tanpa dependensi tambahan. Cakupannya ada di `test/backup.test.js` (round-trip, validasi, hash no-op, dan rollback restore), `test/analytics.test.js` (ringkasan, anggaran, dan data bulanan), `test/store.test.js` (normalisasi data LocalStorage lama/rusak), `test/transactionForm.test.js` (kategori kosong), serta `test/uploadQueue.test.js` (urutan unggahan Drive). Uji manual di browser (desktop + mobile) tetap disarankan untuk alur UI dan OAuth Drive. Aplikasi ditulis dalam JavaScript/JSX; paket `@types/react` hanya dipakai sebagai bantuan intelisense editor.
+Tes otomatis memakai **Node Test Runner** bawaan (`node --test`) tanpa dependensi tambahan. Cakupannya ada di `test/backup.test.js` (round-trip, validasi, batas jumlah, hash no-op, dan rollback restore), `test/analytics.test.js` (ringkasan, anggaran, rentang preset, dan data bulanan), `test/store.test.js` (normalisasi data LocalStorage lama/rusak, deteksi data rusak, dan reset), `test/transactionForm.test.js` (kategori kosong dan jumlah lama), `test/export.test.js` (pengaman formula CSV), `test/autoSync.test.js` (jadwal retry Drive), `test/calculator.test.js` (kalkulator), `test/syncDecisions.test.js` (deteksi perubahan Drive), serta `test/uploadQueue.test.js` (urutan unggahan Drive). Uji manual di browser (desktop + mobile) tetap disarankan untuk alur UI dan OAuth Drive. Aplikasi ditulis dalam JavaScript/JSX; paket `@types/react` hanya dipakai sebagai bantuan intelisense editor.
 
 ---
 
@@ -396,7 +401,7 @@ npm run deploy
 Langkah:
 
 1. Push repository ke GitHub.
-2. `npm run deploy` akan menjalankan build lalu publish folder `dist/` ke branch `gh-pages` (memerlukan hak push).
+2. `npm run deploy` akan menjalankan tes, lint, build, lalu publish folder `dist/` ke branch `gh-pages` (memerlukan hak push).
 3. Di repository → **Settings → Pages**, pilih source **Deploy from a branch** → branch `gh-pages` → **/ (root)**.
 
 Konfigurasi `base: './'` di `vite.config.js` membuat path aset relatif, sehingga aplikasi berjalan baik di `https://<user>.github.io/<repo>/`.
@@ -408,11 +413,12 @@ Konfigurasi `base: './'` di `vite.config.js` membuat path aset relatif, sehingga
 ## Batasan yang diketahui
 
 - Penyimpanan bergantung pada LocalStorage per browser/profil (umumnya ±5 MB per origin). Menghapus data situs atau pindah perangkat membuat data lokal hilang kecuali ada backup Drive atau ekspor manual.
-- Tidak ada autentikasi aplikasi, multi-user, atau sinkronisasi real-time antarperangkat. Konflik versi lokal versus Drive hanya diselesaikan melalui pilihan **Simpan versi ini** atau **Pulihkan dari Drive**.
+- Tidak ada autentikasi aplikasi, multi-user, atau sinkronisasi real-time antarperangkat. Konflik versi lokal versus Drive diselesaikan melalui pilihan **Simpan versi ini** atau **Pulihkan dari Drive**; tidak ada penggabungan otomatis agar edit terbaru dan transaksi yang dihapus tidak tertukar.
+- Tangkapan layar di `docs/screenshots/` masih tampilan sebelum desain ulang.
 - Backup Drive berupa JSON plaintext dan access token OAuth hanya berlaku ±1 jam, sehingga perlu koneksi ulang setelah sesi Google berakhir.
-- PDF memakai font bawaan Helvetica dari jsPDF (bukan IBM Plex Sans) agar tetap portabel; kolom `Jumlah` pada CSV ditulis sebagai angka mentah tanpa simbol `Rp`.
+- PDF memakai font bawaan Helvetica dari jsPDF (bukan Golos Text) agar tetap portabel; kolom `Jumlah` pada CSV ditulis sebagai angka mentah tanpa simbol `Rp`.
 - Filter tanggal bersifat inklusif di kedua ujung rentang (`from` ≤ tanggal ≤ `to`) dan membandingkan string ISO `YYYY-MM-DD`.
-- Tombol **Reset** menghapus transaksi dan tag, lalu mengembalikan kategori serta anggaran ke daftar bawaan.
+- Tombol **Reset** menghapus transaksi, tag, dan snapshot restore lokal, lalu mengembalikan kategori serta anggaran ke daftar bawaan; koneksi Drive yang masih menyimpan file backup ikut diputuskan.
 - Data contoh hanya dibuat sekali (ditandai `budget-tracker.seeded.v1`), sehingga setelah Reset daftar akan tetap kosong sampai transaksi baru ditambahkan atau data dipulihkan.
 
 ---

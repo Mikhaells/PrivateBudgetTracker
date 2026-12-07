@@ -10,6 +10,7 @@
     "lint": "oxlint",
     "test": "node --test",
     "preview": "vite preview",
+    "predeploy": "npm test && npm run lint",
     "deploy": "npm run build && gh-pages -d dist"
   },
   "dependencies": {

@@ -60,7 +60,7 @@ export default function ConfirmDialog({
       onClick={(e) => {
         if (e.target === backdropRef.current) onCancel()
       }}
-      className="fixed inset-0 z-[60] grid place-items-center bg-ink/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] grid place-items-center bg-ink/55 p-4 backdrop-blur-xs"
     >
       <motion.div
         ref={dialogRef}
@@ -72,12 +72,12 @@ export default function ConfirmDialog({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 6, scale: 0.99 }}
         transition={{ duration: 0.18, ease: 'easeOut' }}
-        className="w-full max-w-sm border border-cover bg-sheet shadow-[0_18px_40px_-12px_rgba(14,59,49,0.38)]"
+        className="w-full max-w-sm overflow-hidden rounded-xl border border-indigo/25 bg-card shadow-[0_18px_40px_-12px_rgba(26,39,68,0.36)]"
       >
-        <div className="h-1 bg-stamp" aria-hidden="true" />
+        <div className="h-1.5 bg-madder" aria-hidden="true" />
         <div className="p-5">
           <div className="flex items-start gap-3">
-            <span className="grid h-9 w-9 shrink-0 place-items-center border border-stamp/40 bg-stamp/10 text-stamp">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-madder/35 bg-madder/10 text-madder">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
               </svg>
@@ -92,18 +92,18 @@ export default function ConfirmDialog({
             </div>
           </div>
 
-          <div className="mt-5 flex justify-end gap-1.5">
+          <div className="mt-5 flex justify-end gap-2">
             <button
               type="button"
               onClick={onCancel}
-              className="cursor-pointer border border-rule bg-sheet px-3.5 py-2 text-sm font-semibold text-ink-2 transition hover:border-cover hover:text-cover"
+              className="cursor-pointer rounded-lg border border-rule bg-card px-3.5 py-2 text-sm font-semibold text-ink-2 transition hover:border-indigo/45 hover:text-indigo"
             >
               {cancelLabel}
             </button>
             <button
               type="button"
               onClick={onConfirm}
-              className="cursor-pointer border border-stamp-2 bg-stamp px-3.5 py-2 text-sm font-bold text-paper transition hover:bg-stamp-2"
+              className="cursor-pointer rounded-lg bg-madder px-3.5 py-2 text-sm font-bold text-card transition hover:bg-madder-2"
             >
               {confirmLabel}
             </button>

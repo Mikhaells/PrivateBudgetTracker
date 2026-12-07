@@ -2,6 +2,7 @@ export const STORAGE_KEY = 'budget-tracker.v1'
 export const TAGS_KEY = 'budget-tracker.tags.v1'
 export const CATEGORIES_KEY = 'budget-tracker.categories.v1'
 export const SEEDED_KEY = 'budget-tracker.seeded.v1'
+export const RESTORE_SNAPSHOT_KEY = 'budget-tracker.restore-snapshot.v1'
 
 export const TYPES = {
   INCOME: 'income',
@@ -27,12 +28,12 @@ export const LIMITS = {
 // sehingga pengguna bisa menambah/mengedit/menghapus kategori dan anggarannya.
 export const DEFAULT_CATEGORIES = {
   expense: [
-    { id: 'makanan', label: 'Makanan & Minuman', color: '#a63a2b', type: TYPES.EXPENSE },
-    { id: 'transportasi', label: 'Transportasi', color: '#9a6b12', type: TYPES.EXPENSE },
+    { id: 'makanan', label: 'Makanan & Minuman', color: '#a63a2b', type: TYPES.EXPENSE, budget: 1000000 },
+    { id: 'transportasi', label: 'Transportasi', color: '#9a6b12', type: TYPES.EXPENSE, budget: 800000 },
     { id: 'belanja', label: 'Belanja', color: '#8a5a2b', type: TYPES.EXPENSE },
-    { id: 'tagihan', label: 'Tagihan & Utilitas', color: '#2f6f6a', type: TYPES.EXPENSE },
-    { id: 'hiburan', label: 'Hiburan', color: '#8a3a55', type: TYPES.EXPENSE },
-    { id: 'kesehatan', label: 'Kesehatan', color: '#2f7a4f', type: TYPES.EXPENSE },
+    { id: 'tagihan', label: 'Tagihan & Utilitas', color: '#2f6f6a', type: TYPES.EXPENSE, budget: 1500000 },
+    { id: 'hiburan', label: 'Hiburan', color: '#8a3a55', type: TYPES.EXPENSE, budget: 500000 },
+    { id: 'kesehatan', label: 'Kesehatan', color: '#2f7a4f', type: TYPES.EXPENSE, budget: 1200000 },
     { id: 'pendidikan', label: 'Pendidikan', color: '#5f6f1f', type: TYPES.EXPENSE },
     { id: 'lainnya', label: 'Lainnya', color: '#5c6d63', type: TYPES.EXPENSE },
   ],
@@ -89,11 +90,7 @@ export function categoryMeta(type, id, categories, fallbackColor = '#5c6d63') {
 }
 
 // Pilihan ikon yang bisa dipakai untuk kategori baru (path-nya ada di CATEGORY_ICONS).
-export const CATEGORY_ICON_CHOICES = [
-  'makanan', 'transportasi', 'belanja', 'tagihan', 'hiburan',
-  'kesehatan', 'pendidikan', 'gaji', 'bonus', 'freelance',
-  'investasi', 'lainnya',
-]
+export const CATEGORY_ICON_CHOICES = Object.keys(CATEGORY_ICONS)
 
 // Pilihan warna untuk kategori baru (tidak duplikat).
 export const CATEGORY_COLOR_CHOICES = [

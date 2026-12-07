@@ -6,54 +6,14 @@ import {
   TAGS_KEY,
   TYPES,
 } from './constants.js'
+import { MAX_AMOUNT_DIGITS, hasTooManyAmountDigits } from './format.js'
+import { normalizeCategory, normalizeTransaction, toText } from './store.js'
 
 export const BACKUP_APP_ID = 'private-budget-tracker'
 export const BACKUP_VERSION = 1
 
-const FALLBACK_COLOR = '#78716c'
-
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
-function toText(value, max = 200) {
-  if (typeof value !== 'string' && typeof value !== 'number') return ''
-  const text = String(value).trim()
-  return text.length > max ? text.slice(0, max) : text
-}
-
-function toColor(value) {
-  const color = toText(value, 20)
-  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(color) ? color : FALLBACK_COLOR
-}
-
-// Menerima angka maupun string ("850000" / "850.000") karena file backup
-// sering diedit manual di spreadsheet sebelum dipulihkan.
-function toAmount(value) {
-  if (typeof value === 'number') {
-    return Number.isFinite(value) && value > 0 ? Math.round(value) : 0
-  }
-  if (typeof value !== 'string') return 0
-  const cleaned = value.trim()
-  if (!cleaned || cleaned.startsWith('-')) return 0
-  const digits = cleaned.replace(/[^\d]/g, '')
-  if (!digits) return 0
-  const amount = Number(digits)
-  return Number.isFinite(amount) && amount > 0 ? amount : 0
-}
-
-function toDate(value) {
-  if (typeof value !== 'string') return null
-  const text = value.trim().slice(0, 10)
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null
-  const [year, month, day] = text.split('-').map(Number)
-  const date = new Date(Date.UTC(year, month - 1, day))
-  if (Number.isNaN(date.getTime())) return null
-  // Menolak tanggal mustahil seperti 2026-02-31 (tanpa terpengaruh timezone).
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
-    return null
-  }
-  return text
 }
 
 function tagItems(value) {
@@ -94,35 +54,19 @@ function toTagList(value, onTruncate) {
   return tags
 }
 
-function newId() {
-  return typeof crypto !== 'undefined' && crypto.randomUUID
-    ? crypto.randomUUID()
-    : `id-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
-}
-
-function normalizeTransaction(raw, stats) {
-  if (!isPlainObject(raw)) return null
-  const type = raw.type === TYPES.INCOME ? TYPES.INCOME : raw.type === TYPES.EXPENSE ? TYPES.EXPENSE : null
-  if (!type) return null
-  const amount = toAmount(raw.amount)
-  if (!amount) return null
-  const date = toDate(raw.date)
-  if (!date) return null
-
-  if (typeof raw.note === 'string' && raw.note.trim().length > LIMITS.note) stats.notes += 1
-  const createdAt = Number(raw.createdAt)
-  return {
-    id: toText(raw.id, LIMITS.id) || newId(),
-    type,
-    amount,
-    category: toText(raw.category, LIMITS.id) || 'lainnya',
-    date,
-    note: toText(raw.note, LIMITS.note),
-    tags: toTags(raw.tags, () => {
-      stats.tags += 1
-    }),
-    createdAt: Number.isFinite(createdAt) && createdAt > 0 ? createdAt : new Date(`${date}T00:00:00`).getTime(),
+// Normalisasi sama dengan LocalStorage (store.js); di sini hanya mencatat apa yang dipotong.
+function normalizeBackupTransaction(raw, stats) {
+  if (hasTooManyAmountDigits(raw?.amount)) {
+    stats.amounts += 1
+    return null
   }
+  const transaction = normalizeTransaction(raw)
+  if (!transaction) return null
+  if (typeof raw.note === 'string' && raw.note.trim().length > LIMITS.note) stats.notes += 1
+  toTags(raw.tags, () => {
+    stats.tags += 1
+  })
+  return transaction
 }
 
 function normalizeCategories(raw, warnings, stats) {
@@ -135,29 +79,13 @@ function normalizeCategories(raw, warnings, stats) {
     const list = Array.isArray(raw[type]) ? raw[type] : []
     const seen = new Set()
     for (const item of list) {
-      if (!isPlainObject(item)) {
+      const category = normalizeCategory(item, type)
+      if (!category || seen.has(category.id)) {
         invalid += 1
         continue
       }
-      const id = toText(item.id, LIMITS.id)
-      if (!id || seen.has(id)) {
-        invalid += 1
-        continue
-      }
-      seen.add(id)
+      seen.add(category.id)
       if (typeof item.label === 'string' && item.label.trim().length > LIMITS.label) stats.labels += 1
-      const category = {
-        id,
-        type,
-        label: toText(item.label, LIMITS.label) || id,
-        color: toColor(item.color),
-      }
-      const icon = toText(item.icon, 40)
-      if (icon) category.icon = icon
-      if (type === TYPES.EXPENSE) {
-        const budget = toAmount(item.budget)
-        category.budget = budget
-      }
       output[type].push(category)
     }
   }
@@ -177,12 +105,12 @@ function normalizeData(data, warnings) {
   const rawTransactions = Array.isArray(data.transactions) ? data.transactions : []
   const transactions = []
   const seenIds = new Set()
-  const stats = { notes: 0, tags: 0, labels: 0 }
+  const stats = { notes: 0, tags: 0, labels: 0, amounts: 0 }
   let invalid = 0
   let duplicates = 0
 
   for (const raw of rawTransactions) {
-    const transaction = normalizeTransaction(raw, stats)
+    const transaction = normalizeBackupTransaction(raw, stats)
     if (!transaction) {
       invalid += 1
       continue
@@ -196,6 +124,11 @@ function normalizeData(data, warnings) {
   }
 
   if (invalid) warnings.push(`${invalid} transaksi dilewati karena formatnya tidak valid.`)
+  if (stats.amounts) {
+    warnings.push(
+      `${stats.amounts} transaksi dilewati karena jumlahnya melebihi ${MAX_AMOUNT_DIGITS} digit.`
+    )
+  }
   if (duplicates) warnings.push(`${duplicates} transaksi dilewati karena ID-nya duplikat.`)
   if (stats.notes) warnings.push(`${stats.notes} catatan dipotong menjadi ${LIMITS.note} karakter.`)
   if (stats.tags) {

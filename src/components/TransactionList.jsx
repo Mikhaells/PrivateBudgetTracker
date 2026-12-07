@@ -1,23 +1,15 @@
 import { useEffect, useState } from 'react'
-import { motion } from 'motion/react'
 import { CATEGORY_ICONS, TYPES, TYPE_LABELS, categoryMeta } from '../lib/constants'
 import { formatCurrency, formatDate } from '../lib/format'
-import { EYEBROW, PANEL } from '../lib/ui'
+import { PANEL } from '../lib/ui'
 
 const PAGE_SIZE = 25
-
-const rowEntrance = (i) => ({
-  initial: { opacity: 0, y: 5 },
-  whileInView: { opacity: 1, y: 0 },
-  viewport: { once: true, amount: 0.1 },
-  transition: { delay: Math.min(i * 0.015, 0.2), duration: 0.2, ease: 'easeOut' },
-})
 
 function EmptyState() {
   return (
     <div className={`${PANEL} px-6 py-12 text-center`}>
-      <span className="mx-auto grid h-12 w-12 place-items-center border border-dashed border-rule-strong bg-sheet-2 text-muted">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6">
+      <span className="mx-auto grid h-12 w-12 place-items-center rounded-xl border border-dashed border-rule-strong bg-track/55 text-muted">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="h-6 w-6">
           <path
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -25,8 +17,8 @@ function EmptyState() {
           />
         </svg>
       </span>
-      <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-2">Belum ada transaksi yang cocok</p>
-      <p className="mt-1 text-xs text-muted">Coba ubah filter, atau catat transaksi baru lewat slip di samping.</p>
+      <p className="mt-3 text-sm font-bold text-ink">Belum ada transaksi yang cocok</p>
+      <p className="mt-1 text-xs text-muted">Coba ubah filter di atas, atau catat transaksi baru lewat formulir.</p>
     </div>
   )
 }
@@ -51,36 +43,22 @@ function ActionButton({ label, tone, onClick, icon }) {
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`grid h-8 w-8 cursor-pointer place-items-center border border-transparent text-muted transition active:scale-95 ${tone}`}
+      className={`grid h-7 w-7 cursor-pointer place-items-center rounded-md border border-transparent text-muted transition active:scale-95 ${tone}`}
     >
       {icon}
     </button>
   )
 }
 
-function PostedStamp() {
-  return (
-    <span
-      aria-hidden="true"
-      className="mt-1 inline-block border border-stamp/70 px-1 py-px font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-stamp [animation:stamp-in_0.4s_cubic-bezier(0.16,1,0.3,1)_both] [transform:rotate(-4deg)]"
-    >
-      Tercatat
-    </span>
-  )
-}
-
-function MobileCard({ t, onEdit, onDelete, categories, index, balance }) {
+function MobileCard({ t, onEdit, onDelete, categories, balance }) {
   const meta = categoryMeta(t.type, t.category, categories)
   const income = t.type === TYPES.INCOME
 
   return (
-    <motion.li
-      {...rowEntrance(index)}
-      className="flex items-start gap-2.5 border-b border-rule px-3 py-2.5 transition-colors last:border-0 hover:bg-sheet-2/60"
-    >
+    <li className="flex items-start gap-3 border-b border-dashed border-rule px-3.5 py-3 transition-colors last:border-0 hover:bg-track/40">
       <span
-        className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center border"
-        style={{ backgroundColor: `${meta.color}14`, borderColor: `${meta.color}55`, color: meta.color }}
+        className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border"
+        style={{ backgroundColor: `${meta.color}16`, borderColor: `${meta.color}45`, color: meta.color }}
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
           <path strokeLinecap="round" strokeLinejoin="round" d={CATEGORY_ICONS[meta.icon] || CATEGORY_ICONS[meta.id] || CATEGORY_ICONS.lainnya} />
@@ -90,7 +68,7 @@ function MobileCard({ t, onEdit, onDelete, categories, index, balance }) {
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <p className="truncate text-[13px] font-semibold text-ink">{meta.label}</p>
-          <p className={`shrink-0 font-mono text-[13px] font-bold tabular-nums ${income ? 'text-credit' : 'text-stamp'}`}>
+          <p className={`shrink-0 font-mono text-[13px] font-bold tabular-nums ${income ? 'text-emerald' : 'text-madder'}`}>
             {income ? '+' : '−'}{formatCurrency(t.amount)}
           </p>
         </div>
@@ -98,40 +76,39 @@ function MobileCard({ t, onEdit, onDelete, categories, index, balance }) {
           {t.note || 'Tanpa catatan'}
         </p>
         {Array.isArray(t.tags) && t.tags.length > 0 && (
-          <div className="mt-1 flex flex-wrap gap-1">
+          <div className="mt-1.5 flex flex-wrap gap-1">
             {t.tags.map((tag) => (
-              <span key={tag} className="border border-rule bg-sheet-2 px-1 py-px font-mono text-[11px] text-ink-2">
+              <span key={tag} className="rounded border border-rule bg-track/60 px-1.5 py-px font-mono text-[11px] text-ink-2">
                 #{tag}
               </span>
             ))}
           </div>
         )}
-        <div className="mt-1 flex items-end justify-between gap-2">
-          <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">
+        <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-[11px]">
+          <p className="whitespace-nowrap font-mono text-muted">
             {formatDate(t.date)} · {income ? 'Masuk' : 'Keluar'}
           </p>
-          <p className="font-mono text-[11px] tabular-nums text-ink-2">
-            saldo <span className="font-bold">{formatCurrency(balance)}</span>
+          <p className="whitespace-nowrap font-mono tabular-nums text-ink-2">
+            Akumulasi <span className="font-bold text-ink">{formatCurrency(balance)}</span>
           </p>
         </div>
-        {index === 0 && <PostedStamp />}
       </div>
 
       <div className="flex shrink-0 flex-col gap-0.5">
         <ActionButton
           label={`Edit ${TYPE_LABELS[t.type]}`}
-          tone="hover:border-cover hover:bg-cover/10 hover:text-cover"
+          tone="hover:border-indigo/40 hover:bg-indigo/10 hover:text-indigo"
           onClick={() => onEdit(t)}
           icon={ACTIONS.edit}
         />
         <ActionButton
           label={`Hapus ${TYPE_LABELS[t.type]}`}
-          tone="hover:border-stamp hover:bg-stamp/10 hover:text-stamp"
+          tone="hover:border-madder/40 hover:bg-madder/10 hover:text-madder"
           onClick={() => onDelete(t)}
           icon={ACTIONS.trash}
         />
       </div>
-    </motion.li>
+    </li>
   )
 }
 
@@ -161,27 +138,26 @@ export default function TransactionList({ transactions, onEdit, onDelete, catego
   const remaining = sorted.length - shown.length
 
   return (
-    <section className={`${PANEL} overflow-hidden`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-sheet-2 px-3 py-2">
+    <section aria-label="Riwayat transaksi" className={`${PANEL} overflow-hidden`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-rule bg-track/50 px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3.5 w-3.5 text-cover">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 4h14v16H5zM9 4v16M12 9h4M12 13h4" />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-indigo">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M4 12h16M4 17h10" />
           </svg>
-          <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-ink">Buku besar</h2>
-          <span className="border border-rule bg-sheet px-1.5 py-px font-mono text-[11px] tabular-nums text-muted">
+          <h2 className="text-sm font-bold tracking-tight text-indigo">Riwayat transaksi</h2>
+          <span className="rounded-md border border-rule bg-card px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums text-ink-2">
             {transactions.length}
           </span>
         </div>
-        <span className={`${EYEBROW} hidden sm:block`}>Saldo berjalan dihitung dari baris tersaring</span>
+        <span className="hidden text-xs font-medium text-muted sm:block">Terbaru di atas · akumulasi dari baris yang tampil</span>
       </div>
 
       {/* Mobile: kartu */}
       <ul className="md:hidden">
-        {shown.map((t, i) => (
+        {shown.map((t) => (
           <MobileCard
             key={t.id}
             t={t}
-            index={i}
             balance={balanceById.get(t.id) ?? 0}
             onEdit={onEdit}
             onDelete={onDelete}
@@ -190,90 +166,85 @@ export default function TransactionList({ transactions, onEdit, onDelete, catego
         ))}
       </ul>
 
-      {/* Desktop: tabel ledger */}
+      {/* Desktop: tabel kolom sejajar */}
       <div className="hidden overflow-x-auto md:block">
-        <table className="w-full text-left text-[13px]">
+        <table className="w-full text-left text-[12px]">
           <thead>
-            <tr className="border-b border-rule font-mono text-[11px] uppercase tracking-[0.12em] text-muted">
-              <th className="px-3 py-2 font-normal">Tanggal</th>
-              <th className="px-3 py-2 font-normal">Kategori</th>
-              <th className="px-3 py-2 font-normal">Catatan &amp; Tag</th>
-              <th className="px-3 py-2 text-right font-normal">Jumlah</th>
-              <th className="border-l border-rule px-3 py-2 text-right font-normal">Saldo</th>
-              <th className="px-3 py-2 text-right font-normal">Aksi</th>
+            <tr className="border-b border-rule bg-track/30 text-[11px] font-bold uppercase tracking-[0.04em] text-muted">
+              <th className="px-2 py-2">Tanggal</th>
+              <th className="px-2 py-2">Kategori</th>
+              <th className="px-2 py-2">Catatan &amp; tag</th>
+              <th className="px-2 py-2 text-right">Jumlah</th>
+              <th className="px-2 py-2 text-right" title="Jumlah berjalan transaksi yang tampil, dimulai dari 0">Akumulasi</th>
+              <th className="px-2 py-2 text-right">Aksi</th>
             </tr>
           </thead>
           <tbody>
-            {shown.map((t, i) => {
+            {shown.map((t) => {
               const meta = categoryMeta(t.type, t.category, categories)
               const income = t.type === TYPES.INCOME
               const balance = balanceById.get(t.id) ?? 0
               return (
-                <motion.tr
+                <tr
                   key={t.id}
-                  {...rowEntrance(i)}
-                  className="group border-b border-rule transition-colors last:border-0 hover:bg-sheet-2/70"
+                  className="group border-b border-dashed border-rule transition-colors last:border-0 hover:bg-track/35"
                 >
-                  <td className="whitespace-nowrap px-3 py-2 align-top">
-                    <p className="font-mono text-xs text-ink-2">{formatDate(t.date)}</p>
-                    <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">
+                  <td className="whitespace-nowrap px-2 py-2 align-top">
+                    <p className="font-mono text-[11.5px] font-medium text-ink">{formatDate(t.date)}</p>
+                    <p className={`text-[11px] font-medium ${income ? 'text-emerald' : 'text-muted'}`}>
                       {income ? 'Masuk' : 'Keluar'}
                     </p>
-                    {i === 0 && <PostedStamp />}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 align-top">
+                  <td className="whitespace-nowrap px-2 py-2 align-top">
                     <span className="inline-flex items-center gap-1.5 text-ink">
                       <span
-                        className="grid h-5 w-5 place-items-center border"
-                        style={{ backgroundColor: `${meta.color}14`, borderColor: `${meta.color}55`, color: meta.color }}
+                        className="grid h-5 w-5 shrink-0 place-items-center rounded border"
+                        style={{ backgroundColor: `${meta.color}16`, borderColor: `${meta.color}45`, color: meta.color }}
                       >
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-3 w-3">
                           <path strokeLinecap="round" strokeLinejoin="round" d={CATEGORY_ICONS[meta.icon] || CATEGORY_ICONS[meta.id] || CATEGORY_ICONS.lainnya} />
                         </svg>
                       </span>
-                      <span className="max-w-[10rem] truncate font-medium">{meta.label}</span>
+                      <span className="max-w-[7rem] truncate font-semibold">{meta.label}</span>
                     </span>
                   </td>
-                  <td className="max-w-xs px-3 py-2 align-top">
+                  <td className="max-w-[9.5rem] px-2 py-2 align-top">
                     <p className={`truncate ${t.note ? 'text-ink-2' : 'text-muted'}`}>
                       {t.note || 'Tanpa catatan'}
                     </p>
                     {Array.isArray(t.tags) && t.tags.length > 0 && (
-                      <div className="mt-0.5 flex flex-wrap gap-1">
+                      <div className="mt-1 flex flex-wrap gap-1">
                         {t.tags.map((tag) => (
-                          <span key={tag} className="border border-rule bg-sheet-2 px-1 py-px font-mono text-[11px] text-ink-2">
+                          <span key={tag} className="rounded border border-rule bg-track/55 px-1.5 py-px font-mono text-[10.5px] text-ink-2">
                             #{tag}
                           </span>
                         ))}
                       </div>
                     )}
                   </td>
-                  <td className={`whitespace-nowrap px-3 py-2 text-right align-top font-mono font-bold tabular-nums ${income ? 'text-credit' : 'text-stamp'}`}>
+                  <td className={`whitespace-nowrap px-2 py-2 text-right align-top font-mono font-bold tabular-nums ${income ? 'text-emerald' : 'text-madder'}`}>
                     {income ? '+' : '−'}{formatCurrency(t.amount)}
                   </td>
-                  <td className="whitespace-nowrap border-l border-rule px-3 py-2 text-right align-top">
-                    <span className="relative inline-flex items-center justify-end gap-1.5 font-mono text-xs tabular-nums text-ink">
-                      <span aria-hidden="true" className="h-1 w-1 bg-rule-strong" />
-                      {formatCurrency(balance)}
-                    </span>
+                  <td className="whitespace-nowrap px-2 py-2 text-right align-top font-mono text-[11.5px] font-semibold tabular-nums text-ink">
+                    {formatCurrency(balance)}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right align-top">
+                  <td className="whitespace-nowrap px-1.5 py-2 text-right align-top">
                     <div className="flex justify-end gap-0.5">
                       <ActionButton
                         label={`Edit ${TYPE_LABELS[t.type]}`}
-                        tone="hover:border-cover hover:bg-cover/10 hover:text-cover"
+                        tone="hover:border-indigo/40 hover:bg-indigo/10 hover:text-indigo"
                         onClick={() => onEdit(t)}
                         icon={ACTIONS.edit}
                       />
                       <ActionButton
                         label={`Hapus ${TYPE_LABELS[t.type]}`}
-                        tone="hover:border-stamp hover:bg-stamp/10 hover:text-stamp"
+                        tone="hover:border-madder/40 hover:bg-madder/10 hover:text-madder"
                         onClick={() => onDelete(t)}
                         icon={ACTIONS.trash}
                       />
                     </div>
                   </td>
-                </motion.tr>
+                </tr>
               )
             })}
           </tbody>
@@ -284,7 +255,7 @@ export default function TransactionList({ transactions, onEdit, onDelete, catego
         <button
           type="button"
           onClick={() => setVisible((v) => v + PAGE_SIZE)}
-          className="w-full cursor-pointer border-t border-rule bg-sheet-2 py-2.5 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-cover transition hover:bg-sheet"
+          className="w-full cursor-pointer border-t border-rule bg-track/55 py-2.5 text-xs font-bold text-indigo transition hover:bg-track"
         >
           Muat {Math.min(PAGE_SIZE, remaining)} transaksi lagi · sisa {remaining}
         </button>

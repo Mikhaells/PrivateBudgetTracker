@@ -4,6 +4,7 @@ import './lib/chartSetup'
 import {
   CATEGORIES_KEY,
   DEFAULT_CATEGORIES,
+  RESTORE_SNAPSHOT_KEY,
   STORAGE_KEY,
   TAGS_KEY,
   TYPES,
@@ -12,6 +13,7 @@ import {
 import {
   clearAll,
   createSeedTransactions,
+  detectCorruptStorage,
   isSeeded,
   loadCategories,
   loadTags,
@@ -22,7 +24,8 @@ import {
   saveTransactions,
   uid,
 } from './lib/store'
-import { summarize, expenseByCategory, monthlyComparison, allTags } from './lib/analytics'
+import { summarize, expenseByCategory, monthlyComparison, allTags, filterTransactions, periodLabel } from './lib/analytics'
+import { presetRange } from './lib/format'
 import { exportCSV, exportPDF } from './lib/export'
 import { applyBackup, writeBackupToStorage } from './lib/backup'
 import { useDriveBackup } from './lib/useDriveBackup'
@@ -37,31 +40,24 @@ import ConfirmDialog from './components/ConfirmDialog'
 import { ChartEmpty, ExpenseBar, ExpenseDoughnut, MonthlyBar } from './components/Charts'
 import { PANEL } from './lib/ui'
 
-const RESTORE_SNAPSHOT_KEY = 'budget-tracker.restore-snapshot.v1'
-
-const DEFAULT_FILTERS = {
+// Bulan berjalan adalah unit utama: ringkasan dibuka pada "Bulan Ini".
+const defaultFilters = () => ({
   type: 'all',
   category: 'all',
-  from: '',
-  to: '',
+  ...presetRange('bulan'),
   search: '',
-  preset: 'all',
-}
+  preset: 'bulan',
+})
 
-// Pastikan setiap kategori punya field `type` (data lama mungkin belum memilikinya).
-function normalizeCategories(cats) {
-  return {
-    expense: (cats.expense || []).map((c) => ({ ...c, type: TYPES.EXPENSE })),
-    income: (cats.income || []).map((c) => ({ ...c, type: TYPES.INCOME })),
-  }
-}
-
-function defaultCategories() {
-  return normalizeCategories(JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)))
-}
+const defaultCategories = () => structuredClone(DEFAULT_CATEGORIES)
 
 export default function App() {
+  // Deteksi sekali di awal; data rusak tidak boleh ditimpa oleh efek simpan.
+  const corruptRef = useRef(null)
+  if (corruptRef.current === null) corruptRef.current = detectCorruptStorage()
+
   const [transactions, setTransactions] = useState(() => {
+    if (corruptRef.current.transactions) return []
     const existing = loadTransactions()
     if (existing.length) return existing
     if (isSeeded()) return []
@@ -70,15 +66,15 @@ export default function App() {
     return seed
   })
   const [categories, setCategories] = useState(() => {
-    const stored = loadCategories()
-    if (stored) return normalizeCategories(stored)
+    const stored = corruptRef.current.categories ? null : loadCategories()
+    if (stored) return stored
     const seed = defaultCategories()
-    saveCategories(seed)
+    if (!corruptRef.current.categories) saveCategories(seed)
     return seed
   })
   const [showCategories, setShowCategories] = useState(false)
-  const [tags, setTags] = useState(() => loadTags())
-  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  const [tags, setTags] = useState(() => (corruptRef.current.tags ? [] : loadTags()))
+  const [filters, setFilters] = useState(defaultFilters)
   const [editing, setEditing] = useState(null)
   const [toast, setToast] = useState(null)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -110,9 +106,20 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToast(null), action ? 6000 : 2600)
   }, [])
 
+  useEffect(() => {
+    const corrupt = corruptRef.current
+    if (corrupt.transactions || corrupt.categories || corrupt.tags) {
+      showToast(
+        'Data di browser rusak dan tidak bisa dibaca. Data lama tidak ditimpa otomatis; pulihkan dari backup atau tekan Reset.',
+        'danger'
+      )
+    }
+  }, [showToast])
+
   const catLabel = (type, id) => categoryMeta(type, id, categories).label
 
   useEffect(() => {
+    if (corruptRef.current.categories) return
     const saved = saveCategories(categories)
     unsavedRef.current.categories = !saved
     if (!saved) {
@@ -121,6 +128,7 @@ export default function App() {
   }, [categories, showToast])
 
   useEffect(() => {
+    if (corruptRef.current.transactions) return
     const saved = saveTransactions(transactions)
     unsavedRef.current.transactions = !saved
     if (!saved) {
@@ -134,6 +142,7 @@ export default function App() {
   }, [transactions, showToast])
 
   useEffect(() => {
+    if (corruptRef.current.tags) return
     const saved = saveTags(tags)
     unsavedRef.current.tags = !saved
     if (!saved) {
@@ -144,17 +153,36 @@ export default function App() {
   // Sinkronkan state dengan tab lain agar daftar lama tidak menimpa data baru.
   // Data yang gagal ditulis ke LocalStorage tetap dipertahankan di memori.
   const syncFromStorage = useCallback(() => {
-    const nextTransactions = loadTransactions()
-    const storedCategories = loadCategories()
-    const nextCategories = storedCategories ? normalizeCategories(storedCategories) : defaultCategories()
-    const nextTags = loadTags()
+    const corrupt = detectCorruptStorage()
+    const previous = corruptRef.current
+    const newCorruption =
+      (corrupt.transactions && !previous.transactions) ||
+      (corrupt.categories && !previous.categories) ||
+      (corrupt.tags && !previous.tags)
+    corruptRef.current = corrupt
+    if (newCorruption) {
+      showToast(
+        'Data di browser rusak dan tidak bisa dibaca. Data lama tidak ditimpa otomatis; pulihkan dari backup atau tekan Reset.',
+        'danger'
+      )
+    }
+
+    const nextTransactions = corrupt.transactions ? null : loadTransactions()
+    const nextCategories = corrupt.categories ? null : loadCategories() || defaultCategories()
+    const nextTags = corrupt.tags ? null : loadTags()
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
     const adopt = (key, prev, next) => (unsavedRef.current[key] || same(prev, next) ? prev : next)
 
-    setTransactions((prev) => adopt('transactions', prev, nextTransactions))
-    setCategories((prev) => adopt('categories', prev, nextCategories))
-    setTags((prev) => adopt('tags', prev, nextTags))
-  }, [])
+    if (nextTransactions !== null) {
+      setTransactions((prev) => adopt('transactions', prev, nextTransactions))
+    }
+    if (nextCategories !== null) {
+      setCategories((prev) => adopt('categories', prev, nextCategories))
+    }
+    if (nextTags !== null) {
+      setTags((prev) => adopt('tags', prev, nextTags))
+    }
+  }, [showToast])
 
   useEffect(() => {
     const onStorage = (event) => {
@@ -180,23 +208,26 @@ export default function App() {
     }
   }, [syncFromStorage])
 
-  const filtered = useMemo(() => {
-    const q = filters.search.trim().toLowerCase()
-    return transactions.filter((t) => {
-      if (filters.type !== 'all' && t.type !== filters.type) return false
-      if (filters.category !== 'all') {
-        const [type, id] = String(filters.category).split(':')
-        if (id ? t.type !== type || t.category !== id : t.category !== filters.category) return false
-      }
-      if (filters.from && t.date < filters.from) return false
-      if (filters.to && t.date > filters.to) return false
-      if (q) {
-        const hay = `${t.note || ''} ${(t.tags || []).join(' ')}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
-  }, [transactions, filters])
+  // Preset tanggal mengikuti hari/bulan berjalan bila tab dibiarkan terbuka.
+  useEffect(() => {
+    const refreshPresetRange = () => {
+      setFilters((prev) => {
+        if (!['7d', '30d', 'bulan'].includes(prev.preset)) return prev
+        const next = presetRange(prev.preset)
+        return next.from === prev.from && next.to === prev.to ? prev : { ...prev, ...next }
+      })
+    }
+    const timer = setInterval(refreshPresetRange, 60_000)
+    window.addEventListener('focus', refreshPresetRange)
+    document.addEventListener('visibilitychange', refreshPresetRange)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', refreshPresetRange)
+      document.removeEventListener('visibilitychange', refreshPresetRange)
+    }
+  }, [])
+
+  const filtered = useMemo(() => filterTransactions(transactions, filters), [transactions, filters])
 
   const summary = useMemo(() => summarize(filtered), [filtered])
   const doughnutData = useMemo(() => expenseByCategory(filtered, categories), [filtered, categories])
@@ -211,13 +242,13 @@ export default function App() {
     return list
   }, [categories])
   const filterKey = useMemo(() => JSON.stringify(filters), [filters])
+  const period = useMemo(() => periodLabel(filters), [filters])
+  const incomeCount = useMemo(() => filtered.filter((t) => t.type === TYPES.INCOME).length, [filtered])
 
   const handleAdd = (data) => {
     const t = { ...data, id: uid(), createdAt: Date.now() }
     setTransactions((prev) => [t, ...prev])
     setEditing(null)
-    const known = allTags([...transactions, t])
-    setTags((prev) => [...new Set([...prev, ...known])])
     showToast(`Transaksi "${t.note || catLabel(t.type, t.category)}" berhasil disimpan`)
   }
 
@@ -233,20 +264,7 @@ export default function App() {
     deletedRef.current = [t, ...deletedRef.current.filter((x) => x.id !== t.id)].slice(0, 20)
     showToast(`Transaksi "${t.note || catLabel(t.type, t.category)}" dihapus`, 'danger', {
       label: 'Urungkan',
-      onClick: () => {
-        clearTimeout(toastTimer.current)
-        const last = deletedRef.current.shift()
-        if (last) setTransactions((prev) => (prev.some((x) => x.id === last.id) ? prev : [last, ...prev]))
-        setToast(null)
-        if (deletedRef.current.length) {
-          showToast('Transaksi dikembalikan. Ada transaksi terhapus lain.', 'success', {
-            label: 'Urungkan lagi',
-            onClick: () => handleDeleteUndo(),
-          })
-        } else {
-          showToast('Transaksi dikembalikan')
-        }
-      },
+      onClick: handleDeleteUndo,
     })
   }
 
@@ -258,7 +276,7 @@ export default function App() {
     if (deletedRef.current.length) {
       showToast('Transaksi dikembalikan. Ada transaksi terhapus lain.', 'success', {
         label: 'Urungkan lagi',
-        onClick: () => handleDeleteUndo(),
+        onClick: handleDeleteUndo,
       })
     } else {
       showToast('Transaksi dikembalikan')
@@ -304,18 +322,20 @@ export default function App() {
   }
 
   const handleReset = () => {
-    const hadDriveBackup = drive.status === 'connected' || drive.autoSync
+    const hadDriveBackup = Boolean(drive.remote) || drive.status === 'connected' || drive.autoSync
     if (!clearAll()) {
       setConfirmReset(false)
       showToast('Gagal menghapus data dari browser. Coba lagi atau periksa pengaturan penyimpanan.', 'danger')
       return
     }
+    corruptRef.current = { transactions: false, categories: false, tags: false }
     markSeeded()
     setTransactions([])
     setCategories(defaultCategories())
     setTags([])
     setEditing(null)
-    setFilters(DEFAULT_FILTERS)
+    setFilters(defaultFilters())
+    setHasRestoreSnapshot(false)
     setConfirmReset(false)
     if (hadDriveBackup) {
       // Jangan timpa backup di Drive dengan data kosong: putuskan koneksi,
@@ -403,11 +423,12 @@ export default function App() {
       return false
     }
 
+    corruptRef.current = { transactions: false, categories: false, tags: false }
     setTransactions(restoredData.transactions)
     setCategories(restoredData.categories)
     setTags(restoredData.tags)
     setEditing(null)
-    setFilters(DEFAULT_FILTERS)
+    setFilters(defaultFilters())
 
     if (undoMessage) {
       showToast(message, 'success', {
@@ -461,30 +482,33 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-screen flex-col">
       {/* Header */}
-      <header className="sticky top-0 z-40 border-b-2 border-cover-2 bg-cover text-paper">
-        <div className="mx-auto flex w-full max-w-[1520px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-4 lg:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center border border-paper/40 bg-paper/10">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 4h14v16H5zM9 4v16M12 9h4M12 13h4" />
-              </svg>
+      <header className="sticky top-0 z-40 border-b-[3px] border-ochre bg-indigo text-card shadow-[0_2px_10px_rgba(26,39,68,0.16)]">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 sm:px-5 lg:px-7">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="grid h-9 w-9 shrink-0 grid-cols-3 gap-[3px] rounded-lg border border-card/30 bg-card/10 p-1.5"
+            >
+              <span className="rounded-[1px] bg-card/90" />
+              <span className="rounded-[1px] bg-ochre-bright" />
+              <span className="rounded-[1px] bg-card/70" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-base font-extrabold tracking-tight sm:text-[17px]">Budget Tracker</h1>
-              <p className="hidden truncate font-mono text-[11px] uppercase tracking-[0.18em] text-paper/60 sm:block">
-                Buku kas rumah · data di browser
+              <h1 className="truncate text-base font-bold tracking-tight sm:text-[17px]">Budget Tracker</h1>
+              <p className="hidden truncate text-xs text-card/75 sm:block">
+                Kas rumah tangga · data tersimpan di browser
               </p>
             </div>
           </div>
-          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => setShowCategories(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 border border-paper/35 px-2.5 py-2 text-sm font-semibold text-paper transition hover:bg-paper/10 sm:px-3"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-card/25 bg-card/10 px-2.5 py-2 text-sm font-semibold text-card transition duration-150 hover:bg-card/20 sm:px-3.5"
               title="Kelola kategori & anggaran"
               aria-label="Kelola kategori & anggaran"
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h10M4 18h6" />
               </svg>
               <span className="hidden sm:inline">Kategori</span>
@@ -501,11 +525,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 border border-paper/35 px-2.5 py-2 text-sm font-semibold text-paper transition hover:border-stamp/50 hover:bg-stamp/25 sm:px-3"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-card/25 bg-card/10 px-2.5 py-2 text-sm font-semibold text-card transition duration-150 hover:border-madder/70 hover:bg-madder/30 sm:px-3.5"
               title="Hapus semua data"
               aria-label="Hapus semua data"
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 6h18m-2 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
               </svg>
               <span className="hidden sm:inline">Reset</span>
@@ -514,17 +538,19 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1520px] flex-1 px-3 py-4 sm:px-4 sm:py-5 lg:px-6">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-3 sm:px-5 sm:py-4 lg:px-7">
         <SummaryCards
           income={summary.income}
           expense={summary.expense}
           balance={summary.income - summary.expense}
           count={filtered.length}
+          incomeCount={incomeCount}
+          period={period}
         />
 
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Slip transaksi */}
-          <div ref={formRef} className="scroll-mt-20 lg:col-span-5 xl:col-span-3">
+        <div className="mt-3.5 grid grid-cols-1 gap-3.5 lg:grid-cols-12 xl:grid-cols-[344px_minmax(0,1fr)_328px]">
+          {/* Panel catat transaksi */}
+          <div ref={formRef} className="scroll-mt-20 lg:col-span-5 xl:col-span-1">
             <TransactionForm
               initial={editing}
               onSubmit={editing ? handleUpdate : handleAdd}
@@ -534,8 +560,8 @@ export default function App() {
             />
           </div>
 
-          {/* Buku besar */}
-          <div className="min-w-0 space-y-4 lg:col-span-7 xl:col-span-6">
+          {/* Filter & riwayat transaksi */}
+          <div className="min-w-0 space-y-4 lg:col-span-7 xl:col-span-1">
             <FilterBar filters={filters} onChange={setFilters} categories={filterCategories} />
             <TransactionList
               transactions={filtered}
@@ -547,7 +573,7 @@ export default function App() {
           </div>
 
           {/* Anggaran bulan ini */}
-          <div className="lg:col-span-12 xl:col-span-3">
+          <div className="lg:col-span-12 xl:col-span-1">
             <BudgetPanel
               categories={categories}
               transactions={transactions}
@@ -558,19 +584,16 @@ export default function App() {
         </div>
 
         {/* Analisis */}
-        <section aria-label="Analisis" className="mt-5">
-          <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <h2 className="text-sm font-bold tracking-tight text-ink">Analisis</h2>
+        <section aria-label="Analisis" className="mt-7">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h2 className="text-base font-bold tracking-tight text-ink">Analisis arus kas</h2>
             <span aria-hidden="true" className="h-px flex-1 bg-rule" />
-            <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">Sesuai filter aktif</span>
+            <span className="text-xs font-medium text-muted">{period}</span>
           </div>
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <div className={`${PANEL} p-3 sm:p-4 xl:col-span-2`}>
-              <div className="mb-3 flex items-center justify-between gap-2 border-b border-rule pb-2">
-                <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-ink">
-                  Pengeluaran per kategori
-                </h3>
-                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted">filter aktif</span>
+            <div className={`${PANEL} p-4 sm:p-5 xl:col-span-2`}>
+              <div className="mb-3 flex items-center justify-between gap-2 border-b border-dashed border-rule pb-2.5">
+                <h3 className="text-sm font-bold text-indigo">Pengeluaran per kategori</h3>
               </div>
               {doughnutData.length ? (
                 <ExpenseDoughnut data={doughnutData} />
@@ -579,22 +602,16 @@ export default function App() {
               )}
             </div>
 
-            <div className={`${PANEL} p-3 sm:p-4`}>
-              <div className="mb-3 flex items-center justify-between gap-2 border-b border-rule pb-2">
-                <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-ink">
-                  Distribusi pengeluaran
-                </h3>
-                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted">filter aktif</span>
+            <div className={`${PANEL} p-4 sm:p-5`}>
+              <div className="mb-3 flex items-center justify-between gap-2 border-b border-dashed border-rule pb-2.5">
+                <h3 className="text-sm font-bold text-indigo">Distribusi pengeluaran</h3>
               </div>
               {doughnutData.length ? <ExpenseBar data={doughnutData} /> : <ChartEmpty message="Tidak ada data." />}
             </div>
 
-            <div className={`${PANEL} p-3 sm:p-4`}>
-              <div className="mb-3 flex items-center justify-between gap-2 border-b border-rule pb-2">
-                <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.14em] text-ink">
-                  Pemasukan vs pengeluaran
-                </h3>
-                <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted">filter aktif</span>
+            <div className={`${PANEL} p-4 sm:p-5`}>
+              <div className="mb-3 flex items-center justify-between gap-2 border-b border-dashed border-rule pb-2.5">
+                <h3 className="text-sm font-bold text-indigo">Pemasukan vs pengeluaran</h3>
               </div>
               {monthly.labels.length ? (
                 <MonthlyBar labels={monthly.labels} income={monthly.income} expense={monthly.expense} />
@@ -606,10 +623,10 @@ export default function App() {
         </section>
       </main>
 
-      <footer className="border-t border-rule bg-sheet">
-        <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-1 px-3 py-4 font-mono text-[11px] uppercase tracking-[0.06em] text-muted sm:flex-row sm:items-center sm:justify-between sm:px-4 lg:px-6">
-          <p className="text-balance">Budget Tracker · React · Tailwind · Chart.js · Motion</p>
-          <p className="text-balance text-ink-2">Data di browser · backup pribadi Google Drive</p>
+      <footer className="mt-4 border-t border-rule bg-card">
+        <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-1 px-3 py-4 text-xs text-muted sm:flex-row sm:items-center sm:justify-between sm:px-5 lg:px-7">
+          <p className="text-balance font-medium">Budget Tracker · Kas Rumah Tangga</p>
+          <p className="text-balance text-ink-2">Data tersimpan lokal di browser · backup pribadi Google Drive</p>
         </div>
       </footer>
 
@@ -626,17 +643,17 @@ export default function App() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.18, ease: 'easeOut' }}
-              className={`pointer-events-auto flex w-full max-w-md items-center gap-2.5 border px-3.5 py-3 shadow-[0_10px_24px_-8px_rgba(14,59,49,0.35)] ${
+              className={`pointer-events-auto flex w-full max-w-md items-center gap-2.5 rounded-xl border px-3.5 py-3 shadow-[0_12px_28px_-8px_rgba(26,39,68,0.28)] ${
                 toast.type === 'danger'
-                  ? 'border-stamp-2 bg-stamp text-paper'
-                  : 'border-cover bg-sheet text-ink'
+                  ? 'border-madder-2 bg-madder text-card'
+                  : 'border-indigo/35 bg-card text-ink'
               }`}
             >
               <span
-                className={`grid h-7 w-7 shrink-0 place-items-center border ${
+                className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border ${
                   toast.type === 'danger'
-                    ? 'border-paper/40 bg-paper/10 text-paper'
-                    : 'border-credit/40 bg-credit/5 text-credit'
+                    ? 'border-card/35 bg-card/15 text-card'
+                    : 'border-emerald/35 bg-emerald/10 text-emerald'
                 }`}
               >
                 {toast.type === 'danger' ? (
@@ -654,10 +671,10 @@ export default function App() {
                 <button
                   type="button"
                   onClick={toast.action.onClick}
-                  className={`shrink-0 cursor-pointer border px-2.5 py-1.5 font-mono text-[11px] font-bold uppercase tracking-[0.08em] transition ${
+                  className={`shrink-0 cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${
                     toast.type === 'danger'
-                      ? 'border-paper/50 bg-paper/15 text-paper hover:bg-paper/25'
-                      : 'border-cover bg-cover text-paper hover:bg-cover-2'
+                      ? 'border-card/45 bg-card/15 text-card hover:bg-card/25'
+                      : 'border-indigo bg-indigo text-card hover:bg-indigo-2'
                   }`}
                 >
                   {toast.action.label}
@@ -683,9 +700,9 @@ export default function App() {
             open
             title="Hapus semua data?"
             message={
-              drive.status === 'connected' || drive.autoSync
-                ? 'Semua transaksi, kategori tambahan, dan anggaran akan dihapus dari browser ini. Backup di Google Drive tetap tersimpan dan koneksi akan diputuskan, jadi kamu masih bisa memulihkannya nanti. Tindakan ini tidak bisa dibatalkan.'
-                : 'Semua transaksi, kategori tambahan, dan anggaran akan dihapus permanen dari browser ini. Tindakan ini tidak bisa dibatalkan.'
+              Boolean(drive.remote) || drive.status === 'connected' || drive.autoSync
+                ? 'Semua transaksi, kategori tambahan, anggaran, dan snapshot restore lokal akan dihapus dari browser ini. Backup di Google Drive tetap tersimpan dan koneksi akan diputuskan, jadi kamu masih bisa memulihkannya nanti. Tindakan ini tidak bisa dibatalkan.'
+                : 'Semua transaksi, kategori tambahan, anggaran, dan snapshot restore lokal akan dihapus permanen dari browser ini. Tindakan ini tidak bisa dibatalkan.'
             }
             confirmLabel="Ya, hapus semua"
             cancelLabel="Batal"

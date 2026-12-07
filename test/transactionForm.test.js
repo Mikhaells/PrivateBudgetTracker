@@ -21,3 +21,11 @@ test('categoryList memakai daftar bawaan hanya bila data kategori tidak ada', ()
   assert.ok(categoryList(undefined, TYPES.EXPENSE).length > 0)
   assert.deepEqual(categoryList({ expense: [] }, TYPES.EXPENSE), [])
 })
+
+test('toForm tidak memotong jumlah lama yang lebih dari 12 digit', () => {
+  const form = toForm(
+    { type: TYPES.EXPENSE, amount: 1_000_000_000_000, category: 'makanan' },
+    { expense: [{ id: 'makanan' }], income: [] }
+  )
+  assert.equal(form.amount, '1.000.000.000.000')
+})

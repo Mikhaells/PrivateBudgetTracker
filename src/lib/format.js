@@ -10,13 +10,29 @@ export const MAX_AMOUNT_DIGITS = 12
 
 export const onlyDigits = (s) => s.replace(/\D/g, '')
 
-export function formatAmountInput(s) {
-  const digits = onlyDigits(s).replace(/^0+(?=\d)/, '').slice(0, MAX_AMOUNT_DIGITS)
+function groupDigits(digits) {
   return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : ''
 }
 
+export function formatAmountInput(s) {
+  const digits = onlyDigits(String(s ?? '')).replace(/^0+(?=\d)/, '').slice(0, MAX_AMOUNT_DIGITS)
+  return groupDigits(digits)
+}
+
+// Untuk nilai yang sudah tersimpan: jangan potong diam-diam, agar transaksi
+// lama di atas batas tetap terlihat utuh dan bisa diedit dengan sadar.
+export function formatStoredAmount(value) {
+  const digits = onlyDigits(String(value ?? '')).replace(/^0+(?=\d)/, '')
+  return groupDigits(digits)
+}
+
+export function hasTooManyAmountDigits(value) {
+  const digits = onlyDigits(String(value ?? '')).replace(/^0+(?=\d)/, '')
+  return digits.length > MAX_AMOUNT_DIGITS
+}
+
 export function amountFromInput(s) {
-  const digits = onlyDigits(s).replace(/^0+(?=\d)/, '')
+  const digits = onlyDigits(String(s ?? '')).replace(/^0+(?=\d)/, '')
   if (!digits) return 0
   // shortcut: batasi 12 digit agar Number tetap presisi integer dan aman dipakai.
   if (digits.length > MAX_AMOUNT_DIGITS) return NaN
@@ -70,10 +86,24 @@ export function startOfMonthISO() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
 }
 
+export function endOfMonthISO() {
+  const d = new Date()
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(last).padStart(2, '0')}`
+}
+
 export function daysAgoISO(n) {
   const d = new Date()
   d.setDate(d.getDate() - n)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// Rentang preset punya batas atas agar transaksi bertanggal masa depan tidak ikut.
+export function presetRange(preset) {
+  if (preset === '7d') return { from: daysAgoISO(6), to: todayISO() }
+  if (preset === '30d') return { from: daysAgoISO(29), to: todayISO() }
+  if (preset === 'bulan') return { from: startOfMonthISO(), to: endOfMonthISO() }
+  return { from: '', to: '' }
 }
 
 export function monthKey(dateStr) {
